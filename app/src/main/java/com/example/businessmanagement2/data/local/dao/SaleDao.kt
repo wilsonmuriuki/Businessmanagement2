@@ -13,6 +13,9 @@ interface SaleDao {
     @Query("SELECT * FROM sales WHERE businessId = :businessId ORDER BY soldAt DESC")
     fun getSalesFlow(businessId: String): Flow<List<SaleEntity>>
 
+    @Query("SELECT * FROM sales WHERE businessId = :businessId ORDER BY soldAt DESC")
+    suspend fun getSalesForBusiness(businessId: String): List<SaleEntity>
+
     @Query("SELECT * FROM sale_items WHERE saleId = :saleId")
     suspend fun getSaleItems(saleId: String): List<SaleItemEntity>
 

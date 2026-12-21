@@ -1,24 +1,31 @@
 package com.example.businessmanagement2.data.repository
 
 import com.example.businessmanagement2.data.local.TokenStorage
+import com.example.businessmanagement2.data.local.dao.ProductDao
+import com.example.businessmanagement2.data.local.dao.SaleDao
 import com.example.businessmanagement2.data.remote.DashboardApiService
 import com.example.businessmanagement2.data.remote.DashboardDto
+import com.example.businessmanagement2.data.remote.ProductSummaryDto
+import com.example.businessmanagement2.data.remote.TransactionSummaryDto
 import kotlinx.coroutines.flow.first
+import java.math.BigDecimal
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class DashboardRepository @Inject constructor(
     private val dashboardApiService: DashboardApiService,
+    private val saleDao: SaleDao,
+    private val productDao: ProductDao,
     private val tokenStorage: TokenStorage
 ) {
     suspend fun getDashboard(): Result<DashboardDto> {
-        return try {
-            val businessId = tokenStorage.cachedActiveBusinessId ?: tokenStorage.activeBusinessIdFlow.first()
-            if (businessId.isNullOrBlank()) {
-                return Result.failure(Exception("No active business selected"))
-            }
+        val businessId = tokenStorage.cachedActiveBusinessId ?: tokenStorage.activeBusinessIdFlow.first()
+        if (businessId.isNullOrBlank()) {
+            return Result.failure(Exception("No active business selected"))
+        }
 
+        return try {
             val response = dashboardApiService.getDashboard(businessId)
             if (response.isSuccessful && response.body()?.success == true) {
                 val data = response.body()?.data ?: throw Exception("Invalid response data")
@@ -27,7 +34,35 @@ class DashboardRepository @Inject constructor(
                 Result.failure(Exception(response.body()?.message ?: "Failed to fetch dashboard"))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            try {
+                val sales = saleDao.getSalesForBusiness(businessId)
+                val products = productDao.getProductsForBusiness(businessId)
+
+                val totalRev = sales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
+                val totalProfit = sales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit) }
+                val lowStock = products.filter { it.currentStock <= it.minStockThreshold }.map { p ->
+                    ProductSummaryDto(p.id, p.name, p.currentStock, p.baseUnit, p.sellingPrice)
+                }
+
+                val recent = sales.take(5).map { s ->
+                    TransactionSummaryDto(s.id, s.receiptNumber, s.totalAmount, s.soldAt)
+                }
+
+                val fallbackDto = DashboardDto(
+                    weeklySalesCount = sales.size.toLong(),
+                    weeklyRevenue = totalRev,
+                    weeklyGrossProfit = totalProfit,
+                    inventoryValuation = BigDecimal.ZERO,
+                    lowStockProducts = lowStock,
+                    bestSellingProducts = emptyList(),
+                    slowMovingProducts = emptyList(),
+                    recentTransactions = recent,
+                    alerts = listOf("Offline mode • showing local data")
+                )
+                Result.success(fallbackDto)
+            } catch (inner: Exception) {
+                Result.failure(e)
+            }
         }
     }
 }

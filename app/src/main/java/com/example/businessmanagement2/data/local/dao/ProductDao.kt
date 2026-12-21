@@ -12,6 +12,9 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE businessId = :businessId AND isArchived = 0 ORDER BY name ASC")
     fun getActiveProductsFlow(businessId: String): Flow<List<ProductEntity>>
 
+    @Query("SELECT * FROM products WHERE businessId = :businessId AND isArchived = 0")
+    suspend fun getProductsForBusiness(businessId: String): List<ProductEntity>
+
     @Query("SELECT * FROM products WHERE businessId = :businessId AND isArchived = 0 AND (name LIKE '%' || :search || '%' OR barcode LIKE '%' || :search || '%') ORDER BY name ASC")
     fun searchProductsFlow(businessId: String, search: String): Flow<List<ProductEntity>>
 

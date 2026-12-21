@@ -16,6 +16,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -70,6 +71,7 @@ class TokenAuthenticator @Inject constructor(
         } ?: return null
 
         synchronized(this) {
+            var shouldLogout = false
             try {
                 val client = OkHttpClient.Builder()
                     .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY })
@@ -97,14 +99,21 @@ class TokenAuthenticator @Inject constructor(
                             .header("Authorization", "Bearer ${authData.accessToken}")
                             .build()
                     }
+                } else if (refreshResponse.code == 401 || refreshResponse.code == 403) {
+                    shouldLogout = true
                 }
+            } catch (e: IOException) {
+                // Offline / network drop -- do NOT logout
+                return null
             } catch (e: Exception) {
-                // Refresh failed
+                // Other error
             }
 
-            runBlocking {
-                tokenStorage.clearTokens()
-                userDao.clearActiveSessions()
+            if (shouldLogout) {
+                runBlocking {
+                    tokenStorage.clearTokens()
+                    userDao.clearActiveSessions()
+                }
             }
             return null
         }

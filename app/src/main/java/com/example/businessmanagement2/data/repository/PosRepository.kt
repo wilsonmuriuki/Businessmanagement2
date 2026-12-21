@@ -1,5 +1,7 @@
 package com.example.businessmanagement2.data.repository
 
+import android.content.Context
+import androidx.work.*
 import com.example.businessmanagement2.data.local.dao.ProductDao
 import com.example.businessmanagement2.data.local.dao.SaleDao
 import com.example.businessmanagement2.data.local.entity.SaleEntity
@@ -9,6 +11,7 @@ import com.example.businessmanagement2.data.remote.PosApiService
 import com.example.businessmanagement2.data.remote.SaleDto
 import com.example.businessmanagement2.data.remote.SaleItemDto
 import com.example.businessmanagement2.data.remote.SaleItemRequest
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import java.io.IOException
 import java.math.BigDecimal
@@ -24,7 +27,8 @@ class PosRepository @Inject constructor(
     private val posApiService: PosApiService,
     private val saleDao: SaleDao,
     private val productDao: ProductDao,
-    private val syncManager: SyncManager
+    private val syncManager: SyncManager,
+    @ApplicationContext private val context: Context
 ) {
     fun getSalesFlow(businessId: String): Flow<List<SaleEntity>> =
         saleDao.getSalesFlow(businessId)
@@ -45,14 +49,20 @@ class PosRepository @Inject constructor(
                 processSaleLocally(dto)
                 Result.success(dto)
             } else {
-                // Surface HTTP 4xx / 5xx error directly to UI — do NOT create local receipt or offline sale
                 val errorMsg = response.body()?.message ?: response.errorBody()?.string() ?: "Checkout failed (HTTP ${response.code()})"
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: IOException) {
-            // True network connectivity / timeout error — fallback to local offline sale with clientOpId
             try {
                 val localDto = processOfflineSaleLocally(businessId, items, discountAmount, paymentMethod, notes, clientOpId)
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val oneTimeRequest = OneTimeWorkRequestBuilder<SyncWorker>()
+                    .setConstraints(constraints)
+                    .build()
+                WorkManager.getInstance(context).enqueue(oneTimeRequest)
+
                 Result.success(localDto)
             } catch (inner: Exception) {
                 Result.failure(inner)

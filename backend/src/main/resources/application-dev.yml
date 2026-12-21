@@ -8,8 +8,10 @@ spring:
     password: ${DB_PASSWORD:Future2024@?}
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
     open-in-view: false
+  flyway:
+    enabled: false
 
 app:
   jwt:

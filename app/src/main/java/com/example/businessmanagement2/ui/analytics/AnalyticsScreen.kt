@@ -26,6 +26,7 @@ fun AnalyticsScreen(
     val productAnalytics by viewModel.productAnalytics.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
+    val isOffline by viewModel.isOffline.collectAsState()
 
     LaunchedEffect(activeBusiness) {
         if (activeBusiness != null) {
@@ -47,6 +48,21 @@ fun AnalyticsScreen(
         ) {
             Text("Business Analytics & Insights", style = MaterialTheme.typography.headlineMedium, color = Color.White)
             Spacer(modifier = Modifier.height(16.dp))
+
+            if (isOffline) {
+                Surface(
+                    color = Color.Yellow.copy(alpha = 0.2f),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        "Offline • showing saved data",
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.Yellow
+                    )
+                }
+            }
 
             // Period & Granularity Controls
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

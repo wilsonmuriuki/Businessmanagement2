@@ -10,6 +10,7 @@ import com.example.businessmanagement2.data.repository.BusinessRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -32,6 +33,9 @@ class AnalyticsViewModel @Inject constructor(
 
     private val _recommendations = MutableStateFlow<InventoryRecommendationsDto?>(null)
     val recommendations: StateFlow<InventoryRecommendationsDto?> = _recommendations.asStateFlow()
+
+    private val _isOffline = MutableStateFlow(false)
+    val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
 
     private val _uiState = MutableStateFlow<AnalyticsUiState>(AnalyticsUiState.Loading)
     val uiState: StateFlow<AnalyticsUiState> = _uiState.asStateFlow()
@@ -66,6 +70,12 @@ class AnalyticsViewModel @Inject constructor(
             if (salesRes.isSuccess) _salesAnalytics.value = salesRes.getOrNull()
             if (prodRes.isSuccess) _productAnalytics.value = prodRes.getOrNull()
             if (recRes.isSuccess) _recommendations.value = recRes.getOrNull()
+
+            val isIOError = salesRes.exceptionOrNull() is IOException ||
+                    prodRes.exceptionOrNull() is IOException ||
+                    recRes.exceptionOrNull() is IOException
+
+            _isOffline.value = isIOError
 
             if (salesRes.isSuccess || prodRes.isSuccess || recRes.isSuccess) {
                 _uiState.value = AnalyticsUiState.Content

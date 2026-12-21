@@ -133,6 +133,7 @@ class PosRepository @Inject constructor(
         val nowStr = dateFormat.format(Date())
 
         var subtotal = BigDecimal.ZERO
+        var totalCost = BigDecimal.ZERO
         val itemDtos = items.map { req ->
             val product = productDao.getProductById(req.productId)
             val pName = product?.name ?: "Product"
@@ -141,6 +142,8 @@ class PosRepository @Inject constructor(
             val cost = product?.purchaseCost ?: BigDecimal.ZERO
             val lineTot = price.multiply(req.quantity).subtract(req.lineDiscount)
             subtotal = subtotal.add(lineTot)
+            val lineCost = cost.multiply(req.quantity)
+            totalCost = totalCost.add(lineCost)
 
             SaleItemDto(
                 id = UUID.randomUUID().toString(),
@@ -154,12 +157,13 @@ class PosRepository @Inject constructor(
                 unitPurchaseCost = cost,
                 lineDiscount = req.lineDiscount,
                 lineTotal = lineTot,
-                lineCost = cost.multiply(req.quantity),
-                lineProfit = lineTot.subtract(cost.multiply(req.quantity))
+                lineCost = lineCost,
+                lineProfit = lineTot.subtract(lineCost)
             )
         }
 
         val totalAmt = subtotal.subtract(discountAmount).max(BigDecimal.ZERO)
+        val grossProf = totalAmt.subtract(totalCost)
 
         val dto = SaleDto(
             id = saleId,
@@ -169,8 +173,8 @@ class PosRepository @Inject constructor(
             subtotalAmount = subtotal,
             discountAmount = discountAmount,
             totalAmount = totalAmt,
-            totalCost = BigDecimal.ZERO,
-            grossProfit = BigDecimal.ZERO,
+            totalCost = totalCost,
+            grossProfit = grossProf,
             paymentMethod = paymentMethod,
             notes = notes,
             soldAt = nowStr,

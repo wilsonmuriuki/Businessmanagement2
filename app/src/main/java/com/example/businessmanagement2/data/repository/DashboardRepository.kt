@@ -9,6 +9,9 @@ import com.example.businessmanagement2.data.remote.ProductSummaryDto
 import com.example.businessmanagement2.data.remote.TransactionSummaryDto
 import kotlinx.coroutines.flow.first
 import java.math.BigDecimal
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,18 +41,29 @@ class DashboardRepository @Inject constructor(
                 val sales = saleDao.getSalesForBusiness(businessId)
                 val products = productDao.getProductsForBusiness(businessId)
 
-                val totalRev = sales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
-                val totalProfit = sales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit) }
+                val weekAgoMillis = System.currentTimeMillis() - (7L * 24L * 3600L * 1000L)
+                val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+                val weeklySales = sales.filter { s ->
+                    try {
+                        val date = dateFormat.parse(s.soldAt) ?: Date()
+                        date.time >= weekAgoMillis
+                    } catch (ex: Exception) {
+                        true
+                    }
+                }
+
+                val totalRev = weeklySales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
+                val totalProfit = weeklySales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit) }
                 val lowStock = products.filter { it.currentStock <= it.minStockThreshold }.map { p ->
                     ProductSummaryDto(p.id, p.name, p.currentStock, p.baseUnit, p.sellingPrice)
                 }
 
-                val recent = sales.take(5).map { s ->
+                val recent = weeklySales.take(5).map { s ->
                     TransactionSummaryDto(s.id, s.receiptNumber, s.totalAmount, s.soldAt)
                 }
 
                 val fallbackDto = DashboardDto(
-                    weeklySalesCount = sales.size.toLong(),
+                    weeklySalesCount = weeklySales.size.toLong(),
                     weeklyRevenue = totalRev,
                     weeklyGrossProfit = totalProfit,
                     inventoryValuation = BigDecimal.ZERO,

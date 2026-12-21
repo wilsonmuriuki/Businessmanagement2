@@ -62,13 +62,18 @@ fun AuthenticatedFlow(
     val allBusinesses by businessViewModel.allBusinesses.collectAsState()
     val loadState by businessViewModel.loadState.collectAsState()
 
-    val navController = rememberNavController()
-
     LaunchedEffect(Unit) {
         businessViewModel.loadBusinesses()
     }
 
-    if (allBusinesses.isEmpty() && loadState !is BusinessLoadState.Loading) {
+    if (loadState is BusinessLoadState.Loading || loadState is BusinessLoadState.Idle) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    } else if (allBusinesses.isEmpty()) {
+        val navController = rememberNavController()
         NavHost(navController = navController, startDestination = "business_onboarding") {
             composable("business_onboarding") {
                 BusinessOnboardingScreen(
@@ -81,12 +86,6 @@ fun AuthenticatedFlow(
                     onAccepted = { businessViewModel.loadBusinesses() },
                     onNavigateBack = { navController.popBackStack() }
                 )
-            }
-        }
-    } else if (allBusinesses.isEmpty() && loadState is BusinessLoadState.Loading) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         }
     } else {

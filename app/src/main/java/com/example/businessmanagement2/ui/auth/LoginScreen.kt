@@ -2,13 +2,18 @@ package com.example.businessmanagement2.ui.auth
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.businessmanagement2.util.UiErrorMapper
 
 @Composable
 fun LoginScreen(
@@ -19,6 +24,7 @@ fun LoginScreen(
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -48,8 +54,16 @@ fun LoginScreen(
                 label = { Text("Password") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = {
+                    IconButton(onClick = { showPassword = !showPassword }) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            contentDescription = if (showPassword) "Hide password" else "Show password"
+                        )
+                    }
+                }
             )
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -58,18 +72,14 @@ fun LoginScreen(
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
                 is AuthUiState.Error -> {
-                    val msg = (uiState as AuthUiState.Error).message
-                    val displayMsg = if (msg.startsWith("EMAIL_NOT_VERIFIED")) {
-                        "Please verify your email address before logging in."
-                    } else {
-                        msg
-                    }
+                    val rawMsg = (uiState as AuthUiState.Error).message
+                    val displayMsg = UiErrorMapper.mapMessage(rawMsg)
                     Text(
                         text = displayMsg,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    if (msg.startsWith("EMAIL_NOT_VERIFIED") && email.isNotBlank()) {
+                    if (rawMsg.contains("EMAIL_NOT_VERIFIED") && email.isNotBlank()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         TextButton(onClick = { viewModel.resendVerification(email) }) {
                             Text("Resend Verification Email")
@@ -89,7 +99,7 @@ fun LoginScreen(
             }
 
             Button(
-                onClick = { viewModel.login(email, password) },
+                onClick = { viewModel.login(email.trim(), password) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Login")

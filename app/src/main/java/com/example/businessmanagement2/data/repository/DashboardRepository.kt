@@ -3,6 +3,7 @@ package com.example.businessmanagement2.data.repository
 import com.example.businessmanagement2.data.local.TokenStorage
 import com.example.businessmanagement2.data.local.dao.ProductDao
 import com.example.businessmanagement2.data.local.dao.SaleDao
+import com.example.businessmanagement2.data.local.dao.SyncDao
 import com.example.businessmanagement2.data.remote.DashboardApiService
 import com.example.businessmanagement2.data.remote.DashboardDto
 import com.example.businessmanagement2.data.remote.ProductSummaryDto
@@ -20,6 +21,8 @@ class DashboardRepository @Inject constructor(
     private val dashboardApiService: DashboardApiService,
     private val saleDao: SaleDao,
     private val productDao: ProductDao,
+    private val syncDao: SyncDao,
+    private val syncManager: SyncManager,
     private val tokenStorage: TokenStorage
 ) {
     suspend fun getDashboard(): Result<DashboardDto> {
@@ -27,6 +30,13 @@ class DashboardRepository @Inject constructor(
         if (businessId.isNullOrBlank()) {
             return Result.failure(Exception("No active business selected"))
         }
+
+        try {
+            val unsynced = syncDao.getUnsyncedOperations(businessId)
+            if (unsynced.isNotEmpty()) {
+                syncManager.syncNow(businessId)
+            }
+        } catch (ignored: Exception) {}
 
         return try {
             val response = dashboardApiService.getDashboard(businessId)
@@ -54,6 +64,9 @@ class DashboardRepository @Inject constructor(
 
                 val totalRev = weeklySales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
                 val totalProfit = weeklySales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit) }
+                val valuation = products.fold(BigDecimal.ZERO) { acc, p ->
+                    acc.add(p.currentStock.max(BigDecimal.ZERO).multiply(p.purchaseCost))
+                }
                 val lowStock = products.filter { it.currentStock <= it.minStockThreshold }.map { p ->
                     ProductSummaryDto(p.id, p.name, p.currentStock, p.baseUnit, p.sellingPrice)
                 }
@@ -66,7 +79,7 @@ class DashboardRepository @Inject constructor(
                     weeklySalesCount = weeklySales.size.toLong(),
                     weeklyRevenue = totalRev,
                     weeklyGrossProfit = totalProfit,
-                    inventoryValuation = BigDecimal.ZERO,
+                    inventoryValuation = valuation,
                     lowStockProducts = lowStock,
                     bestSellingProducts = emptyList(),
                     slowMovingProducts = emptyList(),

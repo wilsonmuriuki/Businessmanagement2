@@ -1,0 +1,29 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/duka_pos}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:Future2024@?}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-not-a-secret-key-for-local-dev-testing-1234567890abcdef}
+  billing:
+    webhookSecret: ${BILLING_WEBHOOK_SECRET:dev-only-webhook-secret-token-for-local-testing-12345}
+  auth:
+    dev-expose-tokens: true
+
+mpesa:
+  daraja:
+    env: sandbox
+    consumer-key: ${MPESA_CONSUMER_KEY:dummy-key}
+    consumer-secret: ${MPESA_CONSUMER_SECRET:dummy-secret}
+    shortcode: ${MPESA_SHORTCODE:174379}
+    passkey: ${MPESA_PASSKEY:bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919}
+    callback-base-url: ${MPESA_CALLBACK_BASE_URL:https://api.dukapos.example.com}

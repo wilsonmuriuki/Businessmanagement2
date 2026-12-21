@@ -1,0 +1,165 @@
+package com.example.dukapos.service;
+
+import com.example.dukapos.dto.InventoryDtos.CreateMovementRequest;
+import com.example.dukapos.dto.InventoryDtos.StockMovementResponse;
+import com.example.dukapos.dto.ProductDtos.ProductResponse;
+import com.example.dukapos.dto.SalesDtos.CompleteSaleRequest;
+import com.example.dukapos.dto.SalesDtos.SaleResponse;
+import com.example.dukapos.dto.SyncDtos.*;
+import com.example.dukapos.model.BusinessMembership;
+import com.example.dukapos.model.Product;
+import com.example.dukapos.model.Sale;
+import com.example.dukapos.model.StockMovement;
+import com.example.dukapos.model.SyncOperationLog;
+import com.example.dukapos.repository.*;
+import com.example.dukapos.security.MembershipGuard;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class SyncService {
+
+    private final SyncOperationLogRepository syncLogRepository;
+    private final ProductRepository productRepository;
+    private final SaleRepository saleRepository;
+    private final StockMovementRepository stockMovementRepository;
+    private final MembershipGuard membershipGuard;
+    private final PosCheckoutService posCheckoutService;
+    private final InventoryLedgerService inventoryLedgerService;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public SyncService(SyncOperationLogRepository syncLogRepository,
+                       ProductRepository productRepository,
+                       SaleRepository saleRepository,
+                       StockMovementRepository stockMovementRepository,
+                       MembershipGuard membershipGuard,
+                       PosCheckoutService posCheckoutService,
+                       InventoryLedgerService inventoryLedgerService) {
+        this.syncLogRepository = syncLogRepository;
+        this.productRepository = productRepository;
+        this.saleRepository = saleRepository;
+        this.stockMovementRepository = stockMovementRepository;
+        this.membershipGuard = membershipGuard;
+        this.posCheckoutService = posCheckoutService;
+        this.inventoryLedgerService = inventoryLedgerService;
+    }
+
+    @Transactional
+    public List<SyncOperationResult> pushSync(UUID businessId, UUID userId, SyncPushRequest request) {
+        BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, null);
+        List<SyncOperationResult> results = new ArrayList<>();
+
+        if (request.getOperations() == null) return results;
+
+        for (SyncOperationItem op : request.getOperations()) {
+            UUID opId = op.getOperationId();
+            Optional<SyncOperationLog> existingLog = syncLogRepository.findByClientOperationId(opId);
+            if (existingLog.isPresent()) {
+                SyncOperationLog log = existingLog.get();
+                results.add(new SyncOperationResult(opId, "DUPLICATE_REPLAY", "Operation already processed idempotently", log.getResultRefId(), Collections.emptyList()));
+                continue;
+            }
+
+            try {
+                UUID resultRefId = null;
+                List<String> warnings = Collections.emptyList();
+
+                if ("CREATE_SALE".equalsIgnoreCase(op.getOperationType())) {
+                    CompleteSaleRequest saleReq = objectMapper.convertValue(op.getPayload(), CompleteSaleRequest.class);
+                    saleReq.setClientOperationId(opId);
+                    SaleResponse saleRes = posCheckoutService.completeSale(businessId, userId, saleReq);
+                    resultRefId = saleRes.getId();
+                    warnings = saleRes.getLowOrNegativeStockWarnings();
+                } else if ("RECORD_STOCK_MOVEMENT".equalsIgnoreCase(op.getOperationType())) {
+                    CreateMovementRequest movReq = objectMapper.convertValue(op.getPayload(), CreateMovementRequest.class);
+                    movReq.setClientOperationId(opId);
+                    StockMovementResponse movRes = inventoryLedgerService.recordMovement(businessId, userId, movReq);
+                    resultRefId = movRes.getId();
+                } else {
+                    throw new IllegalArgumentException("Unknown operation type: " + op.getOperationType());
+                }
+
+                SyncOperationLog log = new SyncOperationLog();
+                log.setBusinessId(businessId);
+                log.setClientOperationId(opId);
+                log.setOperationType(op.getOperationType());
+                log.setActorUserId(userId);
+                log.setStatus("APPLIED");
+                log.setResultRefId(resultRefId);
+                syncLogRepository.save(log);
+
+                results.add(new SyncOperationResult(opId, "APPLIED", "Successfully applied", resultRefId, warnings));
+            } catch (Exception e) {
+                SyncOperationLog log = new SyncOperationLog();
+                log.setBusinessId(businessId);
+                log.setClientOperationId(opId);
+                log.setOperationType(op.getOperationType());
+                log.setActorUserId(userId);
+                log.setStatus("CONFLICT");
+                log.setDetailMessage(e.getMessage());
+                syncLogRepository.save(log);
+
+                results.add(new SyncOperationResult(opId, "CONFLICT", e.getMessage(), null, Collections.emptyList()));
+            }
+        }
+
+        return results;
+    }
+
+    public SyncPullResponse pullSync(UUID businessId, UUID userId, Instant since, int limit) {
+        BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, null);
+        boolean isOwner = "OWNER".equals(membership.getRole());
+        Instant cursor = since != null ? since : Instant.EPOCH;
+
+        List<Product> products = productRepository.findAll().stream()
+                .filter(p -> p.getBusinessId().equals(businessId) && p.getUpdatedAt().isAfter(cursor))
+                .limit(limit)
+                .collect(Collectors.toList());
+
+        List<ProductResponse> prodResponses = products.stream().map(p -> new ProductResponse(
+                p.getId(), p.getBusinessId(), p.getName(), p.getCategory(), p.getBarcode(), p.getBaseUnit(),
+                p.getSellingPrice(), isOwner ? p.getPurchaseCost() : null, p.getCurrentStock(), p.getMinStockThreshold(),
+                p.isArchived(), p.getCreatedAt(), p.getUpdatedAt()
+        )).collect(Collectors.toList());
+
+        List<Sale> sales = saleRepository.findAll().stream()
+                .filter(s -> s.getBusinessId().equals(businessId) && s.getSoldAt().isAfter(cursor))
+                .limit(limit)
+                .collect(Collectors.toList());
+
+        List<SaleResponse> saleResponses = sales.stream().map(s -> {
+            List<com.example.dukapos.dto.SalesDtos.SaleItemResponse> itemRes = s.getItems().stream().map(i -> new com.example.dukapos.dto.SalesDtos.SaleItemResponse(
+                    i.getId(), i.getProductId(), i.getProductNameSnapshot(), i.getBaseUnitSnapshot(), i.getInputQuantity(), i.getInputUnit(),
+                    i.getBaseQuantity(), i.getUnitSellingPrice(), isOwner ? i.getUnitPurchaseCost() : null, i.getLineDiscount(), i.getLineTotal(),
+                    isOwner ? i.getLineCost() : null, isOwner ? i.getLineProfit() : null
+            )).collect(Collectors.toList());
+
+            return new SaleResponse(
+                    s.getId(), s.getBusinessId(), s.getReceiptNumber(), s.getRecordedByUserId(), s.getSubtotalAmount(), s.getDiscountAmount(),
+                    s.getTotalAmount(), isOwner ? s.getTotalCost() : null, isOwner ? s.getGrossProfit() : null, s.getPaymentMethod(), s.getNotes(),
+                    s.getSoldAt(), itemRes, Collections.emptyList()
+            );
+        }).collect(Collectors.toList());
+
+        List<StockMovement> movements = stockMovementRepository.findAll().stream()
+                .filter(m -> m.getBusinessId().equals(businessId) && m.getCreatedAt().isAfter(cursor))
+                .limit(limit)
+                .collect(Collectors.toList());
+
+        List<StockMovementResponse> movResponses = movements.stream().map(m -> {
+            Product p = productRepository.findById(m.getProductId()).orElse(null);
+            String pName = p != null ? p.getName() : "Product";
+            return new StockMovementResponse(
+                    m.getId(), m.getBusinessId(), m.getProductId(), pName, m.getMovementType(), m.getInputQuantity(), m.getInputUnit(),
+                    m.getBaseQuantityDelta(), m.getPreviousStock(), m.getResultingStock(), isOwner ? m.getUnitCost() : null, m.getReason(), "System", m.getOccurredAt()
+            );
+        }).collect(Collectors.toList());
+
+        return new SyncPullResponse(prodResponses, saleResponses, movResponses, Instant.now());
+    }
+}

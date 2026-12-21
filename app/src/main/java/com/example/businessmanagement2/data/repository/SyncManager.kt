@@ -1,0 +1,155 @@
+package com.example.businessmanagement2.data.repository
+
+import com.example.businessmanagement2.data.local.TokenStorage
+import com.example.businessmanagement2.data.local.dao.ProductDao
+import com.example.businessmanagement2.data.local.dao.SaleDao
+import com.example.businessmanagement2.data.local.dao.StockMovementDao
+import com.example.businessmanagement2.data.local.dao.SyncDao
+import com.example.businessmanagement2.data.local.entity.ProductEntity
+import com.example.businessmanagement2.data.local.entity.SyncQueueEntity
+import com.example.businessmanagement2.data.local.entity.SyncStateEntity
+import com.example.businessmanagement2.data.remote.SyncApiService
+import com.example.businessmanagement2.data.remote.SyncOperationItem
+import com.example.businessmanagement2.data.remote.SyncPushRequest
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class SyncManager @Inject constructor(
+    private val syncApiService: SyncApiService,
+    private val syncDao: SyncDao,
+    private val productDao: ProductDao,
+    private val saleDao: SaleDao,
+    private val stockMovementDao: StockMovementDao,
+    private val tokenStorage: TokenStorage
+) {
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+
+    fun getQueueFlow(businessId: String): Flow<List<SyncQueueEntity>> = syncDao.getQueueFlow(businessId)
+    fun getSyncStateFlow(businessId: String): Flow<SyncStateEntity?> = syncDao.getSyncStateFlow(businessId)
+
+    suspend fun enqueueOperation(businessId: String, operationType: String, payload: Map<String, Any?>): String {
+        val operationId = UUID.randomUUID().toString()
+        val payloadJson = Gson().toJson(payload)
+        val nowStr = dateFormat.format(Date())
+        val entity = SyncQueueEntity(
+            operationId = operationId,
+            businessId = businessId,
+            operationType = operationType,
+            payloadJson = payloadJson,
+            occurredAt = nowStr,
+            status = "PENDING",
+            retryCount = 0,
+            lastError = null,
+            createdAt = nowStr
+        )
+        syncDao.insertQueueItem(entity)
+        return operationId
+    }
+
+    suspend fun syncNow(businessId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val unsynced = syncDao.getUnsyncedOperations(businessId)
+            val nowStr = dateFormat.format(Date())
+            if (unsynced.isEmpty()) {
+                performPull(businessId)
+                return@withContext true
+            }
+
+            val items = unsynced.map { q ->
+                val typeToken = object : TypeToken<Map<String, Any?>?>() {}.type
+                val payloadMap: Map<String, Any?>? = Gson().fromJson(q.payloadJson, typeToken)
+                SyncOperationItem(
+                    operationId = q.operationId,
+                    operationType = q.operationType,
+                    occurredAt = q.occurredAt,
+                    payload = payloadMap
+                )
+            }
+
+            val response = syncApiService.pushSync(businessId, SyncPushRequest(items))
+            if (response.isSuccessful && response.body()?.success == true) {
+                val results = response.body()?.data ?: emptyList()
+                for (res in results) {
+                    if (res.status == "APPLIED" || res.status == "DUPLICATE_REPLAY") {
+                        syncDao.deleteQueueItem(res.operationId)
+                    } else if (res.status == "CONFLICT" || res.status == "REJECTED") {
+                        val existing = unsynced.find { it.operationId == res.operationId }
+                        if (existing != null) {
+                            syncDao.insertQueueItem(
+                                existing.copy(
+                                    status = "CONFLICT",
+                                    retryCount = existing.retryCount + 1,
+                                    lastError = res.message
+                                )
+                            )
+                        }
+                    }
+                }
+                performPull(businessId)
+                syncDao.insertSyncState(
+                    SyncStateEntity(
+                        businessId = businessId,
+                        lastSyncedAt = nowStr,
+                        lastSyncAttemptAt = nowStr,
+                        lastSyncError = null
+                    )
+                )
+                true
+            } else {
+                false
+            }
+        } catch (e: Exception) {
+            val nowStr = dateFormat.format(Date())
+            syncDao.insertSyncState(
+                SyncStateEntity(
+                    businessId = businessId,
+                    lastSyncedAt = null,
+                    lastSyncAttemptAt = nowStr,
+                    lastSyncError = e.message
+                )
+            )
+            false
+        }
+    }
+
+    private suspend fun performPull(businessId: String) {
+        try {
+            val state = syncDao.getSyncStateFlow(businessId).firstOrNull()
+            val since = state?.lastSyncedAt
+            val response = syncApiService.pullSync(businessId, since, 100)
+            if (response.isSuccessful && response.body()?.success == true) {
+                val data = response.body()?.data ?: return
+                val productEntities = data.products.map { dto ->
+                    ProductEntity(
+                        id = dto.id,
+                        businessId = dto.businessId,
+                        name = dto.name,
+                        category = dto.category,
+                        barcode = dto.barcode,
+                        baseUnit = dto.baseUnit,
+                        sellingPrice = dto.sellingPrice,
+                        purchaseCost = dto.purchaseCost,
+                        currentStock = dto.currentStock,
+                        minStockThreshold = dto.minStockThreshold,
+                        isArchived = dto.isArchived,
+                        updatedAt = dto.updatedAt
+                    )
+                }
+                productDao.insertProducts(productEntities)
+            }
+        } catch (e: Exception) {
+            // Pull sync failure silent ignore
+        }
+    }
+}

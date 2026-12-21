@@ -1,0 +1,351 @@
+package com.example.businessmanagement2.ui.pos
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.businessmanagement2.util.BigDecimalFormatting
+import com.example.businessmanagement2.util.QuantityUnit
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+@Composable
+fun PosScreen(
+    autoLaunchScanner: Boolean = false,
+    viewModel: PosViewModel = hiltViewModel(),
+    onNavigateToScanner: () -> Unit = {}
+) {
+    val products by viewModel.products.collectAsState()
+    val cartItems by viewModel.cartItems.collectAsState()
+    val orderDiscount by viewModel.orderDiscount.collectAsState()
+    val paymentMethod by viewModel.paymentMethod.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val lastCompletedSale by viewModel.lastCompletedSale.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+
+    var showReceiptDialog by remember { mutableStateOf(false) }
+    var showConfirmDialog by remember { mutableStateOf(false) }
+    var selectedItemForEdit by remember { mutableStateOf<CartItem?>(null) }
+
+    LaunchedEffect(lastCompletedSale) {
+        if (lastCompletedSale != null) {
+            showReceiptDialog = true
+        }
+    }
+
+    val graphiteBg = Color(0xFF0F1115)
+    val charcoalCard = Color(0xFF1A1D24)
+    val emeraldAccent = Color(0xFF10B981)
+
+    val subtotal = cartItems.fold(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)) { acc, item ->
+        val lineTot = item.product.sellingPrice.multiply(item.quantity).setScale(2, RoundingMode.HALF_UP)
+        acc.add(lineTot).setScale(2, RoundingMode.HALF_UP)
+    }
+    val grandTotal = subtotal.subtract(orderDiscount).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)
+
+    Surface(modifier = Modifier.fillMaxSize(), color = graphiteBg) {
+        Row(modifier = Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Left: Product Catalog Grid & Search
+            Column(
+                modifier = Modifier
+                    .weight(1.1f)
+                    .fillMaxHeight()
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { viewModel.searchQuery.value = it },
+                        label = { Text("Search products...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true
+                    )
+                    IconButton(
+                        onClick = onNavigateToScanner,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    ) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Barcode", tint = emeraldAccent)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(products) { product ->
+                        val unit = QuantityUnit.fromString(product.baseUnit)
+                        val formattedStock = BigDecimalFormatting.formatQuantity(product.currentStock, unit)
+
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = charcoalCard),
+                            modifier = Modifier
+                                .height(110.dp)
+                                .clickable { viewModel.addToCart(product) }
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(product.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1)
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(BigDecimalFormatting.formatKes(product.sellingPrice), style = MaterialTheme.typography.bodyMedium, color = emeraldAccent)
+                                }
+                                Text("Stock: $formattedStock", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right: Active Cart Panel
+            Card(
+                colors = CardDefaults.cardColors(containerColor = charcoalCard),
+                modifier = Modifier
+                    .weight(1.3f)
+                    .fillMaxHeight()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Current Cart", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        if (cartItems.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                Text("Cart is empty.\nTap products to add.", style = MaterialTheme.typography.bodyMedium, color = Color.Gray, textAlign = TextAlign.Center)
+                            }
+                        } else {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                items(cartItems) { item ->
+                                    val lineTot = item.product.sellingPrice.multiply(item.quantity).setScale(2, RoundingMode.HALF_UP)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(item.product.name, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1)
+                                            Text("${BigDecimalFormatting.formatKes(item.product.sellingPrice)} × ${item.quantity} ${item.unit} = ${BigDecimalFormatting.formatKes(lineTot)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            IconButton(onClick = { viewModel.decrementQuantity(item.product.id, item.unit) }, modifier = Modifier.size(32.dp)) {
+                                                Icon(Icons.Default.Remove, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            }
+                                            Surface(
+                                                color = emeraldAccent.copy(alpha = 0.15f),
+                                                shape = MaterialTheme.shapes.small,
+                                                modifier = Modifier.clickable { selectedItemForEdit = item }
+                                            ) {
+                                                Text(
+                                                    text = "${item.quantity}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = emeraldAccent,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            IconButton(onClick = { viewModel.incrementQuantity(item.product.id, item.unit) }, modifier = Modifier.size(32.dp)) {
+                                                Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Totals & Checkout
+                    Column {
+                        HorizontalDivider(color = Color.DarkGray)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Subtotal", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            Text(BigDecimalFormatting.formatKes(subtotal), style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Discount", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            Text(BigDecimalFormatting.formatKes(orderDiscount), style = MaterialTheme.typography.bodyMedium, color = Color.Red)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Grand Total", style = MaterialTheme.typography.titleSmall, color = emeraldAccent)
+                            Text(BigDecimalFormatting.formatKes(grandTotal), style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("CASH", "MPESA", "OTHER").forEach { method ->
+                                FilterChip(
+                                    selected = paymentMethod == method,
+                                    onClick = { viewModel.setPaymentMethod(method) },
+                                    label = { Text(method, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = { showConfirmDialog = true },
+                            enabled = cartItems.isNotEmpty() && uiState !is PosUiState.Loading,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+                        ) {
+                            if (uiState is PosUiState.Loading) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                            } else {
+                                Text("Complete Sale", style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Edit Quantity Dialog with Decimal Keypad & Quick Fractions
+        selectedItemForEdit?.let { item ->
+            var qtyInput by remember { mutableStateOf(item.quantity.toPlainString()) }
+            var errorMessage by remember { mutableStateOf<String?>(null) }
+            val isWeighed = item.unit.uppercase() in listOf("KG", "G", "L", "ML")
+
+            AlertDialog(
+                onDismissRequest = { selectedItemForEdit = null },
+                title = { Text("Edit Quantity: ${item.product.name}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = qtyInput,
+                            onValueChange = { qtyInput = it; errorMessage = null },
+                            label = { Text("Quantity (${item.unit})") },
+                            singleLine = true,
+                            isError = errorMessage != null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        if (errorMessage != null) {
+                            Text(errorMessage!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+
+                        if (isWeighed) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text("Quick Fractions:", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("¼" to BigDecimal("0.25"), "½" to BigDecimal("0.50"), "¾" to BigDecimal("0.75"), "1" to BigDecimal("1.00")).forEach { (label, value) ->
+                                    OutlinedButton(
+                                        onClick = { qtyInput = value.toPlainString(); errorMessage = null },
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(2.dp)
+                                    ) {
+                                        Text(label, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        try {
+                            val parsed = BigDecimal(qtyInput)
+                            if (parsed.compareTo(BigDecimal.ZERO) <= 0) {
+                                errorMessage = "Quantity must be greater than 0"
+                            } else if (parsed.scale() > 3) {
+                                errorMessage = "Maximum 3 decimal places allowed"
+                            } else {
+                                viewModel.updateCartQuantity(item.product.id, item.unit, parsed)
+                                selectedItemForEdit = null
+                            }
+                        } catch (e: NumberFormatException) {
+                            errorMessage = "Invalid decimal number"
+                        }
+                    }) {
+                        Text("Apply")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selectedItemForEdit = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Confirmation Dialog
+        if (showConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { showConfirmDialog = false },
+                title = { Text("Confirm Sale") },
+                text = { Text("Complete sale for ${BigDecimalFormatting.formatKes(grandTotal)} (${cartItems.size} items)?") },
+                confirmButton = {
+                    Button(onClick = {
+                        showConfirmDialog = false
+                        viewModel.completeSale()
+                    }, colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)) {
+                        Text("Confirm & Complete")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showConfirmDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Receipt Dialog
+        if (showReceiptDialog && lastCompletedSale != null) {
+            AlertDialog(
+                onDismissRequest = { showReceiptDialog = false; viewModel.clearLastSale() },
+                title = { Text("Sale Completed! Receipt #${lastCompletedSale?.receiptNumber}") },
+                text = {
+                    Column {
+                        Text("Total: ${BigDecimalFormatting.formatKes(lastCompletedSale?.totalAmount)}")
+                        Text("Payment: ${lastCompletedSale?.paymentMethod}")
+                        if (!lastCompletedSale?.lowOrNegativeStockWarnings.isNullOrEmpty()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Stock Warnings:", color = MaterialTheme.colorScheme.error)
+                            lastCompletedSale?.lowOrNegativeStockWarnings?.forEach { warning ->
+                                Text("• $warning", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { showReceiptDialog = false; viewModel.clearLastSale() }) {
+                        Text("New Sale")
+                    }
+                }
+            )
+        }
+    }
+}

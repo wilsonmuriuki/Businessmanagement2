@@ -1,0 +1,184 @@
+package com.example.businessmanagement2.data.repository
+
+import com.example.businessmanagement2.data.local.dao.ProductDao
+import com.example.businessmanagement2.data.local.dao.SaleDao
+import com.example.businessmanagement2.data.local.entity.SaleEntity
+import com.example.businessmanagement2.data.local.entity.SaleItemEntity
+import com.example.businessmanagement2.data.remote.CompleteSaleRequest
+import com.example.businessmanagement2.data.remote.PosApiService
+import com.example.businessmanagement2.data.remote.SaleDto
+import com.example.businessmanagement2.data.remote.SaleItemDto
+import com.example.businessmanagement2.data.remote.SaleItemRequest
+import kotlinx.coroutines.flow.Flow
+import java.io.IOException
+import java.math.BigDecimal
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class PosRepository @Inject constructor(
+    private val posApiService: PosApiService,
+    private val saleDao: SaleDao,
+    private val productDao: ProductDao,
+    private val syncManager: SyncManager
+) {
+    fun getSalesFlow(businessId: String): Flow<List<SaleEntity>> =
+        saleDao.getSalesFlow(businessId)
+
+    suspend fun completeSale(
+        businessId: String,
+        items: List<SaleItemRequest>,
+        discountAmount: BigDecimal,
+        paymentMethod: String,
+        notes: String?
+    ): Result<SaleDto> {
+        val clientOpId = UUID.randomUUID()
+        return try {
+            val request = CompleteSaleRequest(items, discountAmount, paymentMethod, notes, clientOpId)
+            val response = posApiService.completeSale(businessId, request)
+            if (response.isSuccessful && response.body()?.success == true) {
+                val dto = response.body()?.data ?: throw Exception("Invalid response")
+                processSaleLocally(dto)
+                Result.success(dto)
+            } else {
+                // Surface HTTP 4xx / 5xx error directly to UI — do NOT create local receipt or offline sale
+                val errorMsg = response.body()?.message ?: response.errorBody()?.string() ?: "Checkout failed (HTTP ${response.code()})"
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: IOException) {
+            // True network connectivity / timeout error — fallback to local offline sale with clientOpId
+            try {
+                val localDto = processOfflineSaleLocally(businessId, items, discountAmount, paymentMethod, notes, clientOpId)
+                Result.success(localDto)
+            } catch (inner: Exception) {
+                Result.failure(inner)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun processSaleLocally(dto: SaleDto) {
+        val saleEntity = SaleEntity(
+            id = dto.id,
+            businessId = dto.businessId,
+            receiptNumber = dto.receiptNumber,
+            recordedByUserId = dto.recordedByUserId,
+            subtotalAmount = dto.subtotalAmount,
+            discountAmount = dto.discountAmount,
+            totalAmount = dto.totalAmount,
+            totalCost = dto.totalCost,
+            grossProfit = dto.grossProfit,
+            paymentMethod = dto.paymentMethod,
+            notes = dto.notes,
+            soldAt = dto.soldAt
+        )
+        saleDao.insertSale(saleEntity)
+
+        val itemEntities = dto.items.map { itemDto ->
+            SaleItemEntity(
+                id = itemDto.id ?: UUID.randomUUID().toString(),
+                saleId = dto.id,
+                businessId = dto.businessId,
+                productId = itemDto.productId,
+                productNameSnapshot = itemDto.productNameSnapshot ?: "",
+                baseUnitSnapshot = itemDto.baseUnitSnapshot ?: "UNIT",
+                inputQuantity = itemDto.inputQuantity ?: BigDecimal.ONE,
+                inputUnit = itemDto.inputUnit ?: "UNIT",
+                baseQuantity = itemDto.baseQuantity ?: BigDecimal.ONE,
+                unitSellingPrice = itemDto.unitSellingPrice ?: BigDecimal.ZERO,
+                unitPurchaseCost = itemDto.unitPurchaseCost,
+                lineDiscount = itemDto.lineDiscount ?: BigDecimal.ZERO,
+                lineTotal = itemDto.lineTotal ?: BigDecimal.ZERO,
+                lineCost = itemDto.lineCost,
+                lineProfit = itemDto.lineProfit
+            )
+        }
+        saleDao.insertSaleItems(itemEntities)
+
+        for (itemDto in dto.items) {
+            val product = productDao.getProductById(itemDto.productId)
+            if (product != null) {
+                val newStock = product.currentStock.subtract(itemDto.baseQuantity)
+                productDao.insertProduct(product.copy(currentStock = newStock))
+            }
+        }
+    }
+
+    private suspend fun processOfflineSaleLocally(
+        businessId: String,
+        items: List<SaleItemRequest>,
+        discountAmount: BigDecimal,
+        paymentMethod: String,
+        notes: String?,
+        clientOpId: UUID
+    ): SaleDto {
+        val saleId = UUID.randomUUID().toString()
+        val receiptNum = "REC-" + System.currentTimeMillis().toString().takeLast(6)
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        val nowStr = dateFormat.format(Date())
+
+        var subtotal = BigDecimal.ZERO
+        val itemDtos = items.map { req ->
+            val product = productDao.getProductById(req.productId)
+            val pName = product?.name ?: "Product"
+            val unit = product?.baseUnit ?: "UNIT"
+            val price = product?.sellingPrice ?: BigDecimal.ZERO
+            val cost = product?.purchaseCost ?: BigDecimal.ZERO
+            val lineTot = price.multiply(req.quantity).subtract(req.lineDiscount)
+            subtotal = subtotal.add(lineTot)
+
+            SaleItemDto(
+                id = UUID.randomUUID().toString(),
+                productId = req.productId,
+                productNameSnapshot = pName,
+                baseUnitSnapshot = unit,
+                inputQuantity = req.quantity,
+                inputUnit = req.unit,
+                baseQuantity = req.quantity,
+                unitSellingPrice = price,
+                unitPurchaseCost = cost,
+                lineDiscount = req.lineDiscount,
+                lineTotal = lineTot,
+                lineCost = cost.multiply(req.quantity),
+                lineProfit = lineTot.subtract(cost.multiply(req.quantity))
+            )
+        }
+
+        val totalAmt = subtotal.subtract(discountAmount).max(BigDecimal.ZERO)
+
+        val dto = SaleDto(
+            id = saleId,
+            businessId = businessId,
+            receiptNumber = receiptNum,
+            recordedByUserId = UUID.randomUUID().toString(),
+            subtotalAmount = subtotal,
+            discountAmount = discountAmount,
+            totalAmount = totalAmt,
+            totalCost = BigDecimal.ZERO,
+            grossProfit = BigDecimal.ZERO,
+            paymentMethod = paymentMethod,
+            notes = notes,
+            soldAt = nowStr,
+            items = itemDtos,
+            lowOrNegativeStockWarnings = emptyList()
+        )
+
+        processSaleLocally(dto)
+
+        val payload = mapOf(
+            "clientOperationId" to clientOpId.toString(),
+            "items" to items,
+            "discountAmount" to discountAmount,
+            "paymentMethod" to paymentMethod,
+            "notes" to notes
+        )
+        syncManager.enqueueOperation(businessId, "CREATE_SALE", payload)
+
+        return dto
+    }
+}

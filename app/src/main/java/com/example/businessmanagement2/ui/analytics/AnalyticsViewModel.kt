@@ -1,0 +1,87 @@
+package com.example.businessmanagement2.ui.analytics
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.businessmanagement2.data.remote.InventoryRecommendationsDto
+import com.example.businessmanagement2.data.remote.ProductAnalyticsDto
+import com.example.businessmanagement2.data.remote.SalesAnalyticsDto
+import com.example.businessmanagement2.data.repository.AnalyticsRepository
+import com.example.businessmanagement2.data.repository.BusinessRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class AnalyticsViewModel @Inject constructor(
+    private val analyticsRepository: AnalyticsRepository,
+    private val businessRepository: BusinessRepository
+) : ViewModel() {
+
+    val activeBusiness = businessRepository.activeBusinessFlow
+        .stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = null)
+
+    val selectedDays = MutableStateFlow(30)
+    val selectedGranularity = MutableStateFlow("DAILY")
+
+    private val _salesAnalytics = MutableStateFlow<SalesAnalyticsDto?>(null)
+    val salesAnalytics: StateFlow<SalesAnalyticsDto?> = _salesAnalytics.asStateFlow()
+
+    private val _productAnalytics = MutableStateFlow<ProductAnalyticsDto?>(null)
+    val productAnalytics: StateFlow<ProductAnalyticsDto?> = _productAnalytics.asStateFlow()
+
+    private val _recommendations = MutableStateFlow<InventoryRecommendationsDto?>(null)
+    val recommendations: StateFlow<InventoryRecommendationsDto?> = _recommendations.asStateFlow()
+
+    private val _uiState = MutableStateFlow<AnalyticsUiState>(AnalyticsUiState.Loading)
+    val uiState: StateFlow<AnalyticsUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            activeBusiness.collect { business ->
+                if (business != null) {
+                    loadAllAnalytics()
+                }
+            }
+        }
+    }
+
+    fun setPeriod(days: Int) {
+        selectedDays.value = days
+        loadAllAnalytics()
+    }
+
+    fun setGranularity(granularity: String) {
+        selectedGranularity.value = granularity
+        loadAllAnalytics()
+    }
+
+    fun loadAllAnalytics() {
+        viewModelScope.launch {
+            _uiState.value = AnalyticsUiState.Loading
+            val salesRes = analyticsRepository.getSalesAnalytics(selectedGranularity.value, selectedDays.value)
+            val prodRes = analyticsRepository.getProductAnalytics(selectedDays.value)
+            val recRes = analyticsRepository.getInventoryRecommendations()
+
+            if (salesRes.isSuccess) _salesAnalytics.value = salesRes.getOrNull()
+            if (prodRes.isSuccess) _productAnalytics.value = prodRes.getOrNull()
+            if (recRes.isSuccess) _recommendations.value = recRes.getOrNull()
+
+            if (salesRes.isSuccess || prodRes.isSuccess || recRes.isSuccess) {
+                _uiState.value = AnalyticsUiState.Content
+            } else {
+                val msg = salesRes.exceptionOrNull()?.message
+                    ?: prodRes.exceptionOrNull()?.message
+                    ?: recRes.exceptionOrNull()?.message
+                    ?: "Failed to load analytics"
+                _uiState.value = AnalyticsUiState.Error(msg)
+            }
+        }
+    }
+}
+
+sealed interface AnalyticsUiState {
+    object Loading : AnalyticsUiState
+    object Content : AnalyticsUiState
+    data class Error(val message: String) : AnalyticsUiState
+}

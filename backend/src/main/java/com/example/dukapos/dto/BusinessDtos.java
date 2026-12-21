@@ -1,0 +1,105 @@
+package com.example.dukapos.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+public class BusinessDtos {
+    public static class CreateBusinessRequest {
+        @NotBlank private String name;
+        @NotBlank private String businessType;
+        @NotBlank private String location;
+        @NotBlank private String contactPhone;
+        private String currencyCode = "KES";
+
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public String getBusinessType() { return businessType; }
+        public void setBusinessType(String businessType) { this.businessType = businessType; }
+        public String getLocation() { return location; }
+        public void setLocation(String location) { this.location = location; }
+        public String getContactPhone() { return contactPhone; }
+        public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
+        public String getCurrencyCode() { return currencyCode; }
+        public void setCurrencyCode(String currencyCode) { this.currencyCode = currencyCode; }
+    }
+
+    public static class UpdateBusinessRequest {
+        private String name;
+        private String businessType;
+        private String location;
+        private String contactPhone;
+        private String currencyCode;
+
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public String getBusinessType() { return businessType; }
+        public void setBusinessType(String businessType) { this.businessType = businessType; }
+        public String getLocation() { return location; }
+        public void setLocation(String location) { this.location = location; }
+        public String getContactPhone() { return contactPhone; }
+        public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
+        public String getCurrencyCode() { return currencyCode; }
+        public void setCurrencyCode(String currencyCode) { this.currencyCode = currencyCode; }
+    }
+
+    public static class SubscriptionSummary {
+        private UUID id;
+        private String planCode;
+        private String status;
+        private BigDecimal monthlyAmount;
+        private String currencyCode;
+        private Instant trialEndsAt;
+        private Instant currentPeriodEnd;
+
+        public SubscriptionSummary(UUID id, String planCode, String status, BigDecimal monthlyAmount, String currencyCode, Instant trialEndsAt, Instant currentPeriodEnd) {
+            this.id = id;
+            this.planCode = planCode;
+            this.status = status;
+            this.monthlyAmount = monthlyAmount;
+            this.currencyCode = currencyCode;
+            this.trialEndsAt = trialEndsAt;
+            this.currentPeriodEnd = currentPeriodEnd;
+        }
+
+        public UUID getId() { return id; }
+        public String getPlanCode() { return planCode; }
+        public String getStatus() { return status; }
+        public BigDecimal getMonthlyAmount() { return monthlyAmount; }
+        public String getCurrencyCode() { return currencyCode; }
+        public Instant getTrialEndsAt() { return trialEndsAt; }
+        public Instant getCurrentPeriodEnd() { return currentPeriodEnd; }
+    }
+
+    public static class BusinessDetailResponse {
+        private UUID id;
+        private String name;
+        private String businessType;
+        private String location;
+        private String contactPhone;
+        private String currencyCode;
+        private String role;
+        private SubscriptionSummary subscription;
+
+        public BusinessDetailResponse(UUID id, String name, String businessType, String location, String contactPhone, String currencyCode, String role, SubscriptionSummary subscription) {
+            this.id = id;
+            this.name = name;
+            this.businessType = businessType;
+            this.location = location;
+            this.contactPhone = contactPhone;
+            this.currencyCode = currencyCode;
+            this.role = role;
+            this.subscription = subscription;
+        }
+
+        public UUID getId() { return id; }
+        public String getName() { return name; }
+        public String getBusinessType() { return businessType; }
+        public String getLocation() { return location; }
+        public String getContactPhone() { return contactPhone; }
+        public String getCurrencyCode() { return currencyCode; }
+        public String getRole() { return role; }
+        public SubscriptionSummary getSubscription() { return subscription; }
+    }
+}

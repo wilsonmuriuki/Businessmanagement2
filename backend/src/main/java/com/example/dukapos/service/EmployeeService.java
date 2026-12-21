@@ -24,8 +24,10 @@ public class EmployeeService {
 
     private final EmployeeInvitationRepository invitationRepository;
     private final BusinessMembershipRepository membershipRepository;
+    private final BusinessRepository businessRepository;
     private final UserRepository userRepository;
     private final MembershipGuard membershipGuard;
+    private final EmailService emailService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${app.auth.dev-expose-tokens:true}")
@@ -34,14 +36,21 @@ public class EmployeeService {
     @Value("${app.auth.verification-token-ttl-hours:24}")
     private long inviteTtlHours;
 
+    @Value("${app.public-base-url:https://businessmanagement2-production.up.railway.app}")
+    private String publicBaseUrl;
+
     public EmployeeService(EmployeeInvitationRepository invitationRepository,
                            BusinessMembershipRepository membershipRepository,
+                           BusinessRepository businessRepository,
                            UserRepository userRepository,
-                           MembershipGuard membershipGuard) {
+                           MembershipGuard membershipGuard,
+                           EmailService emailService) {
         this.invitationRepository = invitationRepository;
         this.membershipRepository = membershipRepository;
+        this.businessRepository = businessRepository;
         this.userRepository = userRepository;
         this.membershipGuard = membershipGuard;
+        this.emailService = emailService;
     }
 
     private String generateRandomToken() {
@@ -70,6 +79,9 @@ public class EmployeeService {
     public String createInvitation(UUID businessId, UUID userId, CreateInvitationRequest request) {
         membershipGuard.verifyMembership(businessId, userId, "OWNER");
 
+        Business business = businessRepository.findById(businessId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Business not found"));
+
         String email = request.getEmail().toLowerCase().trim();
         if (invitationRepository.existsByBusinessIdAndInvitedEmailIgnoreCaseAndRevokedAtIsNullAndAcceptedAtIsNull(businessId, email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Pending invitation already exists for this email");
@@ -88,12 +100,15 @@ public class EmployeeService {
         EmployeeInvitation inv = new EmployeeInvitation();
         inv.setBusinessId(businessId);
         inv.setInvitedEmail(email);
-        inv.setRole("EMPLOYEE");
+        inv.setRole(request.getRole() != null ? request.getRole() : "EMPLOYEE");
         inv.setPermissionsJson(permsJson);
         inv.setTokenHash(tokenHash);
         inv.setInvitedByUserId(userId);
         inv.setExpiresAt(Instant.now().plus(inviteTtlHours, ChronoUnit.HOURS));
         invitationRepository.save(inv);
+
+        String link = publicBaseUrl + "/api/v1/invitations/accept?token=" + rawToken;
+        emailService.sendInvitationEmail(email, business.getName(), inv.getRole(), link);
 
         return devExposeTokens ? rawToken : "Invitation sent";
     }

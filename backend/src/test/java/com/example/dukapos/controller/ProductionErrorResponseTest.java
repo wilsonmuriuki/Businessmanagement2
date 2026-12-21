@@ -7,12 +7,11 @@ import com.example.dukapos.model.Business;
 import com.example.dukapos.model.BusinessMembership;
 import com.example.dukapos.model.BusinessSubscription;
 import com.example.dukapos.model.User;
-import com.example.dukapos.repository.BusinessMembershipRepository;
-import com.example.dukapos.repository.BusinessRepository;
-import com.example.dukapos.repository.BusinessSubscriptionRepository;
-import com.example.dukapos.repository.UserRepository;
+import com.example.dukapos.repository.*;
 import com.example.dukapos.security.JwtService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +42,8 @@ public class ProductionErrorResponseTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
+    @Autowired private EmailVerificationTokenRepository tokenRepository;
+    @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private BusinessRepository businessRepository;
     @Autowired private BusinessSubscriptionRepository subscriptionRepository;
     @Autowired private BusinessMembershipRepository membershipRepository;
@@ -53,6 +54,8 @@ public class ProductionErrorResponseTest {
         subscriptionRepository.deleteAll();
         membershipRepository.deleteAll();
         businessRepository.deleteAll();
+        tokenRepository.deleteAll();
+        refreshTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -78,7 +81,7 @@ public class ProductionErrorResponseTest {
     }
 
     @Test
-    void testRegisterAutoVerifiesEmail() throws Exception {
+    void testRegisterRequiresEmailVerification() throws Exception {
         RegisterRequest req = new RegisterRequest();
         req.setFullName("Auto Verify User");
         req.setEmail("autoverify@example.com");
@@ -91,7 +94,7 @@ public class ProductionErrorResponseTest {
                 .andExpect(jsonPath("$.success").value(true));
 
         User user = userRepository.findByEmailIgnoreCase("autoverify@example.com").orElseThrow();
-        assertTrue(user.isEmailVerified(), "New registered user should have emailVerified=true");
+        Assertions.assertFalse(user.isEmailVerified(), "New registered user should have emailVerified=false");
     }
 
     @Test

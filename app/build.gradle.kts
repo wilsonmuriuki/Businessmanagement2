@@ -20,7 +20,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "BASE_URL", "\"https://businessmanagement2-production.up.railway.app/\"")
+        }
         release {
+            buildConfigField("String", "BASE_URL", "\"https://businessmanagement2-production.up.railway.app/\"")
             optimization {
                 enable = false
             }
@@ -32,6 +36,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

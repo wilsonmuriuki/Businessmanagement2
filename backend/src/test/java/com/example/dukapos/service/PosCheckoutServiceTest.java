@@ -25,6 +25,7 @@ public class PosCheckoutServiceTest {
     @Autowired private PosCheckoutService posCheckoutService;
     @Autowired private DashboardService dashboardService;
     @Autowired private UserRepository userRepository;
+    @Autowired private EmailVerificationTokenRepository tokenRepository;
     @Autowired private BusinessRepository businessRepository;
     @Autowired private BusinessMembershipRepository membershipRepository;
     @Autowired private BusinessSubscriptionRepository subscriptionRepository;
@@ -46,6 +47,7 @@ public class PosCheckoutServiceTest {
         membershipRepository.deleteAll();
         subscriptionRepository.deleteAll();
         businessRepository.deleteAll();
+        tokenRepository.deleteAll();
         userRepository.deleteAll();
 
         User user = new User();

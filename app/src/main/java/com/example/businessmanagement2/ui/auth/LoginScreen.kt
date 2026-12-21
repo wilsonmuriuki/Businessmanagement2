@@ -58,11 +58,23 @@ fun LoginScreen(
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
                 is AuthUiState.Error -> {
+                    val msg = (uiState as AuthUiState.Error).message
+                    val displayMsg = if (msg.startsWith("EMAIL_NOT_VERIFIED")) {
+                        "Please verify your email address before logging in."
+                    } else {
+                        msg
+                    }
                     Text(
-                        text = (uiState as AuthUiState.Error).message,
+                        text = displayMsg,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium
                     )
+                    if (msg.startsWith("EMAIL_NOT_VERIFIED") && email.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(onClick = { viewModel.resendVerification(email) }) {
+                            Text("Resend Verification Email")
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                 }
                 is AuthUiState.Success -> {

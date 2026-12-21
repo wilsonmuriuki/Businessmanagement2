@@ -79,8 +79,14 @@ class AuthRepository @Inject constructor(
                 userDao.insertUser(userEntity)
                 Result.success(userEntity)
             } else {
-                val errorMsg = response.body()?.message ?: response.errorBody()?.string() ?: "Login failed"
-                Result.failure(Exception(errorMsg))
+                val errorBody = response.errorBody()?.string()
+                val errorMsg = response.body()?.message ?: errorBody ?: "Login failed"
+                val finalMsg = if (response.code() == 403 && (errorMsg.contains("EMAIL_NOT_VERIFIED") || errorBody?.contains("EMAIL_NOT_VERIFIED") == true)) {
+                    "EMAIL_NOT_VERIFIED: Please verify your email address before logging in."
+                } else {
+                    errorMsg
+                }
+                Result.failure(Exception(finalMsg))
             }
         } catch (e: Exception) {
             Result.failure(e)

@@ -16,7 +16,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -28,6 +27,10 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final EmailService emailService;
+
+    @Value("${app.public-base-url:https://businessmanagement2-production.up.railway.app}")
+    private String publicBaseUrl;
 
     @Value("${app.auth.reset-token-ttl-minutes:30}")
     private long resetTtlMinutes;
@@ -35,7 +38,7 @@ public class AuthService {
     @Value("${app.jwt.refresh-token-ttl-days:30}")
     private long refreshTtlDays;
 
-    @Value("${app.auth.dev-expose-tokens:true}")
+    @Value("${app.auth.dev-expose-tokens:false}")
     private boolean devExposeTokens;
 
     public AuthService(UserRepository userRepository,
@@ -43,13 +46,15 @@ public class AuthService {
                        PasswordResetTokenRepository passwordResetTokenRepository,
                        RefreshTokenRepository refreshTokenRepository,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       EmailService emailService) {
         this.userRepository = userRepository;
         this.emailVerificationTokenRepository = emailVerificationTokenRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.emailService = emailService;
     }
 
     private String generateRandomToken() {
@@ -84,21 +89,66 @@ public class AuthService {
         user.setFullName(request.getFullName());
         user.setEmail(request.getEmail().toLowerCase());
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        user.setEmailVerified(true);
-        user.setEmailVerifiedAt(Instant.now());
+        user.setEmailVerified(false);
+        user.setEmailVerifiedAt(null);
         userRepository.save(user);
 
-        return "Account created successfully. You can now log in.";
+        emailVerificationTokenRepository.deleteByUser(user);
+
+        String rawToken = generateRandomToken();
+        EmailVerificationToken verificationToken = new EmailVerificationToken();
+        verificationToken.setUser(user);
+        verificationToken.setTokenHash(sha256Hex(rawToken));
+        verificationToken.setExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
+        verificationToken.setUsedAt(null);
+        emailVerificationTokenRepository.save(verificationToken);
+
+        String link = publicBaseUrl + "/api/v1/auth/verify-email?token=" + rawToken;
+        emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), link);
+
+        return devExposeTokens ? rawToken : "Registration successful. Please verify your email.";
     }
 
     @Transactional
     public void verifyEmail(String rawToken) {
-        // No-op / deprecated since email verification is bypassed
+        String tokenHash = sha256Hex(rawToken);
+        EmailVerificationToken verificationToken = emailVerificationTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or expired verification token"));
+
+        if (verificationToken.getUsedAt() != null || verificationToken.getExpiresAt().isBefore(Instant.now())) {
+            throw new IllegalArgumentException("Verification token has already been used or expired");
+        }
+
+        User user = verificationToken.getUser();
+        user.setEmailVerified(true);
+        user.setEmailVerifiedAt(Instant.now());
+        userRepository.save(user);
+
+        verificationToken.setUsedAt(Instant.now());
+        emailVerificationTokenRepository.save(verificationToken);
     }
 
     @Transactional
     public String resendVerification(String email) {
-        return "Account is already verified. You can log in.";
+        User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        if (user == null || user.isEmailVerified()) {
+            return devExposeTokens ? "dummy-dev-token" : "If an unverified account exists, a verification email has been sent.";
+        }
+
+        emailVerificationTokenRepository.deleteByUser(user);
+
+        String rawToken = generateRandomToken();
+        EmailVerificationToken verificationToken = new EmailVerificationToken();
+        verificationToken.setUser(user);
+        verificationToken.setTokenHash(sha256Hex(rawToken));
+        verificationToken.setExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
+        verificationToken.setUsedAt(null);
+        emailVerificationTokenRepository.save(verificationToken);
+
+        String link = publicBaseUrl + "/api/v1/auth/verify-email?token=" + rawToken;
+        emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), link);
+
+        return devExposeTokens ? rawToken : "Verification email sent.";
     }
 
     @Transactional

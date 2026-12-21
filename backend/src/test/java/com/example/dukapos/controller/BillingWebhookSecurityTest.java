@@ -38,6 +38,8 @@ public class BillingWebhookSecurityTest {
     @Autowired private BusinessSubscriptionRepository subscriptionRepository;
     @Autowired private SubscriptionInvoiceRepository invoiceRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private EmailVerificationTokenRepository tokenRepository;
+    @Autowired private RefreshTokenRepository refreshTokenRepository;
 
     @Value("${app.billing.webhookSecret:sec_token_dev_123}")
     private String webhookSecret;
@@ -51,6 +53,8 @@ public class BillingWebhookSecurityTest {
         invoiceRepository.deleteAll();
         subscriptionRepository.deleteAll();
         businessRepository.deleteAll();
+        tokenRepository.deleteAll();
+        refreshTokenRepository.deleteAll();
         userRepository.deleteAll();
 
         User user = new User();

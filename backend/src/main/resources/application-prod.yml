@@ -21,6 +21,7 @@ spring:
     enabled: false
 
 app:
+  public-base-url: ${APP_PUBLIC_BASE_URL:https://businessmanagement2-production.up.railway.app}
   jwt:
     secret: ${JWT_SECRET}
     access-token-ttl-minutes: 15
@@ -30,9 +31,12 @@ app:
   auth:
     verification-token-ttl-hours: 24
     reset-token-ttl-minutes: 30
-    dev-expose-tokens: false
+    dev-expose-tokens: ${APP_AUTH_DEV_EXPOSE_TOKENS:false}
   subscription:
     past-due-grace-days: 3
+  email:
+    resend-api-key: ${RESEND_API_KEY:}
+    from: ${EMAIL_FROM:Duka POS <onboarding@resend.dev>}
 
 mpesa:
   daraja:

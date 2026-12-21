@@ -70,6 +70,18 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    fun resendVerification(email: String) {
+        viewModelScope.launch {
+            _uiState.value = AuthUiState.Loading
+            val result = authRepository.resendVerification(email)
+            if (result.isSuccess) {
+                _uiState.value = AuthUiState.Success(result.getOrNull() ?: "Verification email sent.")
+            } else {
+                _uiState.value = AuthUiState.Error(result.exceptionOrNull()?.message ?: "Failed to resend verification email")
+            }
+        }
+    }
+
     fun forgotPassword(email: String) {
         viewModelScope.launch {
             _uiState.value = AuthUiState.Loading

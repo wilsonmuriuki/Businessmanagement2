@@ -79,7 +79,7 @@ class TokenAuthenticator @Inject constructor(
                 val body = json.toRequestBody("application/json; charset=utf-8".toMediaType())
 
                 val refreshRequest = Request.Builder()
-                    .url("http://192.168.100.120:8080/api/v1/auth/refresh")
+                    .url("https://businessmanagement2-production.up.railway.app/api/v1/auth/refresh")
                     .post(body)
                     .build()
 
@@ -115,7 +115,7 @@ class TokenAuthenticator @Inject constructor(
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
-    private const val BASE_URL = "http://192.168.100.120:8080/"
+    private const val BASE_URL = "https://businessmanagement2-production.up.railway.app/"
 
     @Provides
     @Singleton

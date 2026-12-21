@@ -35,6 +35,7 @@ public class PosSecurityIntegrationTest {
     @Autowired private BusinessMembershipRepository membershipRepository;
     @Autowired private ProductRepository productRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private EmailVerificationTokenRepository tokenRepository;
     @Autowired private JwtService jwtService;
 
     private UUID userId;
@@ -46,6 +47,7 @@ public class PosSecurityIntegrationTest {
         subscriptionRepository.deleteAll();
         membershipRepository.deleteAll();
         businessRepository.deleteAll();
+        tokenRepository.deleteAll();
         userRepository.deleteAll();
 
         User user = new User();

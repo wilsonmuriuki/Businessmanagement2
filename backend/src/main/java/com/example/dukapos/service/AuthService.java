@@ -254,8 +254,7 @@ public class AuthService {
         passwordResetTokenRepository.save(resetToken);
 
         try {
-            String link = publicBaseUrl + "/api/v1/auth/reset-password?token=" + rawToken;
-            emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), link);
+            emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), rawToken);
         } catch (Exception ignored) {}
 
         return devExposeTokens ? rawToken : "If an account exists with this email, password reset instructions have been sent.";

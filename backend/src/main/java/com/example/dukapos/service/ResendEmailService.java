@@ -124,9 +124,9 @@ public class ResendEmailService implements EmailService {
     }
 
     @Override
-    public void sendPasswordResetEmail(String toEmail, String fullName, String resetLink) {
+    public void sendPasswordResetEmail(String toEmail, String fullName, String resetToken) {
         if (resendApiKey == null || resendApiKey.isBlank()) {
-            log.info("[DEV/TEST] RESEND_API_KEY is not configured. Password reset link for {}: {}", toEmail, resetLink);
+            log.info("[DEV/TEST] RESEND_API_KEY is not configured. Password reset token for {}: {}", toEmail, resetToken);
             return;
         }
 
@@ -137,13 +137,11 @@ public class ResendEmailService implements EmailService {
                 + "<div style=\"max-width: 500px; margin: 0 auto; background-color: #1E2321; padding: 30px; border-radius: 8px; border: 1px solid #333;\">"
                 + "<h2 style=\"color: #00B86B; margin-top: 0;\">Reset your Ruvo Password</h2>"
                 + "<p>Hi " + (fullName != null ? fullName : "there") + ",</p>"
-                + "<p>We received a request to reset your password for your Ruvo account. Please click the button below to set a new password:</p>"
-                + "<div style=\"text-align: center; margin: 30px 0;\">"
-                + "<a href=\"" + resetLink + "\" style=\"background-color: #00B86B; color: #ffffff; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-block;\">Reset Password</a>"
+                + "<p>Copy the password reset token below, open the <strong>Ruvo</strong> app, and paste it into the <strong>Reset Password</strong> screen:</p>"
+                + "<div style=\"background-color: #121615; padding: 18px; border-radius: 8px; border: 1px solid #00B86B; font-family: monospace; font-size: 18px; color: #00B86B; text-align: center; font-weight: bold; letter-spacing: 1px; margin: 20px 0;\">"
+                + resetToken
                 + "</div>"
-                + "<p style=\"font-size: 12px; color: #aaaaaa;\">If you did not request a password reset, you can safely ignore this email.</p>"
-                + "<hr style=\"border: none; border-top: 1px solid #333; margin: 20px 0;\">"
-                + "<p style=\"font-size: 11px; color: #777777;\">Link: <a href=\"" + resetLink + "\" style=\"color: #00B86B;\">" + resetLink + "</a></p>"
+                + "<p style=\"font-size: 12px; color: #aaaaaa;\">This token is valid for 30 minutes. If you did not request a password reset, you can safely ignore this email.</p>"
                 + "</div>"
                 + "</body>"
                 + "</html>";

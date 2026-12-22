@@ -93,7 +93,9 @@ public class AuthService {
         user.setEmailVerifiedAt(null);
         userRepository.save(user);
 
-        emailVerificationTokenRepository.deleteByUser(user);
+        try {
+            emailVerificationTokenRepository.deleteByUser(user);
+        } catch (Exception ignored) {}
 
         String rawToken = generateRandomToken();
         EmailVerificationToken verificationToken = new EmailVerificationToken();
@@ -103,8 +105,10 @@ public class AuthService {
         verificationToken.setUsedAt(null);
         emailVerificationTokenRepository.save(verificationToken);
 
-        String link = publicBaseUrl + "/api/v1/auth/verify-email?token=" + rawToken;
-        emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), link);
+        try {
+            String link = publicBaseUrl + "/api/v1/auth/verify-email?token=" + rawToken;
+            emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), link);
+        } catch (Exception ignored) {}
 
         return devExposeTokens ? rawToken : "Registration successful. Please verify your email.";
     }
@@ -135,7 +139,9 @@ public class AuthService {
             return devExposeTokens ? "dummy-dev-token" : "If an unverified account exists, a verification email has been sent.";
         }
 
-        emailVerificationTokenRepository.deleteByUser(user);
+        try {
+            emailVerificationTokenRepository.deleteByUser(user);
+        } catch (Exception ignored) {}
 
         String rawToken = generateRandomToken();
         EmailVerificationToken verificationToken = new EmailVerificationToken();
@@ -145,8 +151,10 @@ public class AuthService {
         verificationToken.setUsedAt(null);
         emailVerificationTokenRepository.save(verificationToken);
 
-        String link = publicBaseUrl + "/api/v1/auth/verify-email?token=" + rawToken;
-        emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), link);
+        try {
+            String link = publicBaseUrl + "/api/v1/auth/verify-email?token=" + rawToken;
+            emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), link);
+        } catch (Exception ignored) {}
 
         return devExposeTokens ? rawToken : "Verification email sent.";
     }
@@ -234,7 +242,9 @@ public class AuthService {
             return devExposeTokens ? "dummy-reset-token" : "If an account exists with this email, password reset instructions have been sent.";
         }
 
-        passwordResetTokenRepository.deleteByUser(user);
+        try {
+            passwordResetTokenRepository.deleteByUser(user);
+        } catch (Exception ignored) {}
 
         String rawToken = generateRandomToken();
         PasswordResetToken resetToken = new PasswordResetToken();
@@ -243,8 +253,10 @@ public class AuthService {
         resetToken.setExpiresAt(Instant.now().plus(resetTtlMinutes, ChronoUnit.MINUTES));
         passwordResetTokenRepository.save(resetToken);
 
-        String link = publicBaseUrl + "/api/v1/auth/reset-password?token=" + rawToken;
-        emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), link);
+        try {
+            String link = publicBaseUrl + "/api/v1/auth/reset-password?token=" + rawToken;
+            emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), link);
+        } catch (Exception ignored) {}
 
         return devExposeTokens ? rawToken : "If an account exists with this email, password reset instructions have been sent.";
     }

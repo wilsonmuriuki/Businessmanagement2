@@ -93,7 +93,8 @@ public class AuthController {
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<Map<String, String>>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         String tokenOrMsg = authService.forgotPassword(request.getEmail());
-        return ResponseEntity.ok(ApiResponse.success("Password reset instructions processed", Map.of("devToken", tokenOrMsg)));
+        Map<String, String> data = tokenOrMsg != null ? Map.of("devToken", tokenOrMsg) : Map.of("devToken", "");
+        return ResponseEntity.ok(ApiResponse.success("If an account exists with this email, password reset instructions have been sent.", data));
     }
 
     @PostMapping("/reset-password")

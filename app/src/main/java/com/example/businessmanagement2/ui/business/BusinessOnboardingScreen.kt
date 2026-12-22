@@ -52,7 +52,7 @@ fun BusinessOnboardingScreen(
         ) {
             Text("Register Your Shop", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(8.dp))
-            Text("Set up your business to get started with Duka POS", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Set up your business to get started with Ruvo", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(32.dp))
 
             OutlinedTextField(

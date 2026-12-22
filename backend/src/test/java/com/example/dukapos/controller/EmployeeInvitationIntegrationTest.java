@@ -46,6 +46,7 @@ public class EmployeeInvitationIntegrationTest {
     @Autowired private BusinessSubscriptionRepository subscriptionRepository;
     @Autowired private EmployeeInvitationRepository invitationRepository;
     @Autowired private EmailVerificationTokenRepository tokenRepository;
+    @Autowired private PasswordResetTokenRepository passwordResetTokenRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JwtService jwtService;
@@ -63,6 +64,7 @@ public class EmployeeInvitationIntegrationTest {
         subscriptionRepository.deleteAll();
         membershipRepository.deleteAll();
         businessRepository.deleteAll();
+        passwordResetTokenRepository.deleteAll();
         tokenRepository.deleteAll();
         refreshTokenRepository.deleteAll();
         userRepository.deleteAll();

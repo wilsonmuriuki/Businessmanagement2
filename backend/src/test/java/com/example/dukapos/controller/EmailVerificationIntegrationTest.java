@@ -1,11 +1,13 @@
 package com.example.dukapos.controller;
 
+import com.example.dukapos.dto.AuthDtos;
 import com.example.dukapos.dto.AuthDtos.LoginRequest;
 import com.example.dukapos.dto.AuthDtos.RegisterRequest;
 import com.example.dukapos.dto.AuthDtos.ResendVerificationRequest;
 import com.example.dukapos.model.EmailVerificationToken;
 import com.example.dukapos.model.User;
 import com.example.dukapos.repository.EmailVerificationTokenRepository;
+import com.example.dukapos.repository.PasswordResetTokenRepository;
 import com.example.dukapos.repository.RefreshTokenRepository;
 import com.example.dukapos.repository.UserRepository;
 import com.example.dukapos.service.EmailService;
@@ -21,7 +23,6 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -43,6 +44,7 @@ public class EmailVerificationIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
     @Autowired private EmailVerificationTokenRepository tokenRepository;
+    @Autowired private PasswordResetTokenRepository passwordResetTokenRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private PasswordEncoder passwordEncoder;
 
@@ -50,6 +52,7 @@ public class EmailVerificationIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        passwordResetTokenRepository.deleteAll();
         refreshTokenRepository.deleteAll();
         tokenRepository.deleteAll();
         userRepository.deleteAll();
@@ -168,5 +171,26 @@ public class EmailVerificationIntegrationTest {
                 .andExpect(jsonPath("$.success").value(true));
 
         verify(emailService, times(1)).sendVerificationEmail(eq("resend@example.com"), eq("Resend Test"), anyString());
+    }
+
+    @Test
+    void testForgotPasswordSendsEmailViaResend() throws Exception {
+        User user = new User();
+        user.setFullName("Forgot Password Test");
+        user.setEmail("forgot@example.com");
+        user.setPasswordHash(passwordEncoder.encode("password123"));
+        user.setEmailVerified(true);
+        userRepository.save(user);
+
+        AuthDtos.ForgotPasswordRequest req = new AuthDtos.ForgotPasswordRequest();
+        req.setEmail("forgot@example.com");
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(emailService, times(1)).sendPasswordResetEmail(eq("forgot@example.com"), eq("Forgot Password Test"), anyString());
     }
 }

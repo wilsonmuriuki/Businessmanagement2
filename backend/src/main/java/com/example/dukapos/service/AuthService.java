@@ -231,7 +231,7 @@ public class AuthService {
     public String forgotPassword(String email) {
         User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
         if (user == null) {
-            return devExposeTokens ? "dummy-reset-token" : "If email exists, reset instructions have been sent.";
+            return devExposeTokens ? "dummy-reset-token" : "If an account exists with this email, password reset instructions have been sent.";
         }
 
         passwordResetTokenRepository.deleteByUser(user);
@@ -243,7 +243,10 @@ public class AuthService {
         resetToken.setExpiresAt(Instant.now().plus(resetTtlMinutes, ChronoUnit.MINUTES));
         passwordResetTokenRepository.save(resetToken);
 
-        return devExposeTokens ? rawToken : "Password reset instructions sent";
+        String link = publicBaseUrl + "/api/v1/auth/reset-password?token=" + rawToken;
+        emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), link);
+
+        return devExposeTokens ? rawToken : "If an account exists with this email, password reset instructions have been sent.";
     }
 
     @Transactional

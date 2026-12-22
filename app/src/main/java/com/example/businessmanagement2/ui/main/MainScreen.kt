@@ -1,11 +1,9 @@
 package com.example.businessmanagement2.ui.main
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -21,6 +19,7 @@ import com.example.businessmanagement2.ui.business.BusinessOnboardingScreen
 import com.example.businessmanagement2.ui.business.BusinessProfileSwitcherScreen
 import com.example.businessmanagement2.ui.business.BusinessViewModel
 import com.example.businessmanagement2.ui.business.BusinessWorkspaceState
+import com.example.businessmanagement2.ui.common.RuvoAnimatedIntro
 import com.example.businessmanagement2.ui.dashboard.DashboardScreen
 import com.example.businessmanagement2.ui.employee.AcceptInvitationScreen
 import com.example.businessmanagement2.ui.employee.TeamManagementScreen
@@ -39,11 +38,7 @@ fun MainScreen(
 
     when (authState) {
         is AuthState.Loading -> {
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            }
+            RuvoAnimatedIntro()
         }
         is AuthState.Unauthenticated -> {
             AuthNavGraph(viewModel = authViewModel)
@@ -65,13 +60,9 @@ fun AuthenticatedFlow(
         businessViewModel.loadBusinesses()
     }
 
-    when (val state = workspaceState) {
+    when (workspaceState) {
         is BusinessWorkspaceState.Loading -> {
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            }
+            RuvoAnimatedIntro()
         }
         is BusinessWorkspaceState.NoBusiness -> {
             val navController = rememberNavController()

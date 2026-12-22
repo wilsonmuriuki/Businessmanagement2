@@ -10,6 +10,12 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+sealed interface BusinessWorkspaceState {
+    object Loading : BusinessWorkspaceState
+    data class HasBusiness(val businesses: List<BusinessEntity>) : BusinessWorkspaceState
+    object NoBusiness : BusinessWorkspaceState
+}
+
 @HiltViewModel
 class BusinessViewModel @Inject constructor(
     private val businessRepository: BusinessRepository
@@ -29,8 +35,24 @@ class BusinessViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    private val _loadState = MutableStateFlow<BusinessLoadState>(BusinessLoadState.Idle)
+    private val _loadState = MutableStateFlow<BusinessLoadState>(BusinessLoadState.Loading)
     val loadState: StateFlow<BusinessLoadState> = _loadState.asStateFlow()
+
+    val workspaceState: StateFlow<BusinessWorkspaceState> = combine(
+        allBusinesses,
+        _loadState
+    ) { businesses, state ->
+        when {
+            state is BusinessLoadState.Loading || state is BusinessLoadState.Idle -> BusinessWorkspaceState.Loading
+            businesses.isNotEmpty() -> BusinessWorkspaceState.HasBusiness(businesses)
+            state is BusinessLoadState.Success && businesses.isEmpty() -> BusinessWorkspaceState.NoBusiness
+            else -> BusinessWorkspaceState.Loading
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = BusinessWorkspaceState.Loading
+    )
 
     private val _createState = MutableStateFlow<BusinessCreateState>(BusinessCreateState.Idle)
     val createState: StateFlow<BusinessCreateState> = _createState.asStateFlow()

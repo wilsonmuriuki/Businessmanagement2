@@ -17,10 +17,10 @@ import com.example.businessmanagement2.ui.analytics.AnalyticsScreen
 import com.example.businessmanagement2.ui.auth.AuthNavGraph
 import com.example.businessmanagement2.ui.auth.AuthState
 import com.example.businessmanagement2.ui.auth.AuthViewModel
-import com.example.businessmanagement2.ui.business.BusinessLoadState
 import com.example.businessmanagement2.ui.business.BusinessOnboardingScreen
 import com.example.businessmanagement2.ui.business.BusinessProfileSwitcherScreen
 import com.example.businessmanagement2.ui.business.BusinessViewModel
+import com.example.businessmanagement2.ui.business.BusinessWorkspaceState
 import com.example.businessmanagement2.ui.dashboard.DashboardScreen
 import com.example.businessmanagement2.ui.employee.AcceptInvitationScreen
 import com.example.businessmanagement2.ui.employee.TeamManagementScreen
@@ -59,37 +59,40 @@ fun AuthenticatedFlow(
     authViewModel: AuthViewModel,
     businessViewModel: BusinessViewModel = hiltViewModel()
 ) {
-    val allBusinesses by businessViewModel.allBusinesses.collectAsState()
-    val loadState by businessViewModel.loadState.collectAsState()
+    val workspaceState by businessViewModel.workspaceState.collectAsState()
 
     LaunchedEffect(Unit) {
         businessViewModel.loadBusinesses()
     }
 
-    if (loadState is BusinessLoadState.Loading || loadState is BusinessLoadState.Idle) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+    when (val state = workspaceState) {
+        is BusinessWorkspaceState.Loading -> {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
-    } else if (allBusinesses.isEmpty()) {
-        val navController = rememberNavController()
-        NavHost(navController = navController, startDestination = "business_onboarding") {
-            composable("business_onboarding") {
-                BusinessOnboardingScreen(
-                    viewModel = businessViewModel,
-                    onNavigateToAcceptInvitation = { navController.navigate("accept_invitation") }
-                )
-            }
-            composable("accept_invitation") {
-                AcceptInvitationScreen(
-                    onAccepted = { businessViewModel.loadBusinesses() },
-                    onNavigateBack = { navController.popBackStack() }
-                )
+        is BusinessWorkspaceState.NoBusiness -> {
+            val navController = rememberNavController()
+            NavHost(navController = navController, startDestination = "business_onboarding") {
+                composable("business_onboarding") {
+                    BusinessOnboardingScreen(
+                        viewModel = businessViewModel,
+                        onNavigateToAcceptInvitation = { navController.navigate("accept_invitation") }
+                    )
+                }
+                composable("accept_invitation") {
+                    AcceptInvitationScreen(
+                        onAccepted = { businessViewModel.loadBusinesses() },
+                        onNavigateBack = { navController.popBackStack() }
+                    )
+                }
             }
         }
-    } else {
-        AuthenticatedAppScaffold(authViewModel = authViewModel, businessViewModel = businessViewModel)
+        is BusinessWorkspaceState.HasBusiness -> {
+            AuthenticatedAppScaffold(authViewModel = authViewModel, businessViewModel = businessViewModel)
+        }
     }
 }
 

@@ -19,8 +19,8 @@ object UiErrorMapper {
         return when {
             rawMessage.contains("EMAIL_NOT_VERIFIED") ->
                 "Please verify your email address before logging in."
-            rawMessage.contains("Invalid email or password") || lower.contains("invalid email") || lower.contains("bad credentials") ->
-                "Invalid email or password. Please check your credentials and try again."
+            rawMessage.contains("Invalid email or password") || lower.contains("invalid email") || lower.contains("bad credentials") || lower.contains("incorrect email") ->
+                "Incorrect email or password. Please try again."
             rawMessage.contains("PAYMENT_REQUIRED") || lower.contains("payment required") || lower.contains("pending_payment") ->
                 "Your shop subscription needs renewal to continue online billing actions. Pay via M-Pesa below to activate."
             lower.contains("unable to resolve host") || lower.contains("connectexception") || lower.contains("timeout") || lower.contains("failed to connect") ->

@@ -27,6 +27,7 @@ import com.example.businessmanagement2.ui.inventory.InventoryScreen
 import com.example.businessmanagement2.ui.more.MoreScreen
 import com.example.businessmanagement2.ui.navigation.BottomNavScreen
 import com.example.businessmanagement2.ui.pos.PosScreen
+import com.example.businessmanagement2.ui.scanner.BarcodeScannerScreen
 import com.example.businessmanagement2.ui.subscription.SubscriptionScreen
 
 @Composable
@@ -132,11 +133,16 @@ fun AuthenticatedAppScaffold(
                 DashboardScreen(
                     onNavigateToPos = { navController.navigate(BottomNavScreen.Pos.route) },
                     onNavigateToInventory = { action -> navController.navigate(BottomNavScreen.Inventory.route) },
-                    onNavigateToAnalytics = { navController.navigate(BottomNavScreen.Analytics.route) }
+                    onNavigateToAnalytics = { navController.navigate(BottomNavScreen.Analytics.route) },
+                    onNavigateToScanner = { navController.navigate("barcode_scanner") }
                 )
             }
             composable(BottomNavScreen.Inventory.route) { InventoryScreen() }
-            composable(BottomNavScreen.Pos.route) { PosScreen() }
+            composable(BottomNavScreen.Pos.route) {
+                PosScreen(
+                    onNavigateToScanner = { navController.navigate("barcode_scanner") }
+                )
+            }
             composable(BottomNavScreen.Analytics.route) {
                 AnalyticsScreen(
                     onNavigateToReceiveStock = { productId -> navController.navigate(BottomNavScreen.Inventory.route) }
@@ -179,6 +185,18 @@ fun AuthenticatedAppScaffold(
             }
             composable("subscription") {
                 SubscriptionScreen(
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+            composable("barcode_scanner") {
+                BarcodeScannerScreen(
+                    scannerMode = "POS_LOOKUP",
+                    onProductFoundForPos = { product ->
+                        navController.navigate(BottomNavScreen.Pos.route)
+                    },
+                    onProductNotFoundForPos = { barcode ->
+                        navController.navigate(BottomNavScreen.Pos.route)
+                    },
                     onNavigateBack = { navController.popBackStack() }
                 )
             }

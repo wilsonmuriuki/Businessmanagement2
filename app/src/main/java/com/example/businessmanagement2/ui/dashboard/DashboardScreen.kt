@@ -1,6 +1,5 @@
 package com.example.businessmanagement2.ui.dashboard
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +20,8 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
     onNavigateToPos: (Boolean) -> Unit,
     onNavigateToInventory: (String) -> Unit,
-    onNavigateToAnalytics: () -> Unit
+    onNavigateToAnalytics: () -> Unit,
+    onNavigateToScanner: () -> Unit = { onNavigateToPos(true) }
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val activeBusiness by viewModel.activeBusiness.collectAsState()
@@ -49,56 +49,58 @@ fun DashboardScreen(
             ) {
                 Column {
                     Text(
-                        text = activeBusiness?.name ?: "Duka Shop",
+                        text = activeBusiness?.name ?: "Ruvo Store",
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        color = if (activeBusiness?.role == "OWNER") emeraldAccent.copy(alpha = 0.2f) else Color.Gray.copy(alpha = 0.2f),
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            text = activeBusiness?.role ?: "EMPLOYEE",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (activeBusiness?.role == "OWNER") emeraldAccent else Color.LightGray
-                        )
-                    }
+                    Text(
+                        text = "Role: ${activeBusiness?.role ?: "OWNER"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray
+                    )
                 }
-
                 IconButton(onClick = { viewModel.loadDashboard() }) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = emeraldAccent)
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            when (val state = uiState) {
+            when (uiState) {
                 is DashboardUiState.Loading -> {
                     Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = emeraldAccent)
                     }
                 }
                 is DashboardUiState.Error -> {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = charcoalCard),
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Failed to load dashboard: ${state.message}", color = MaterialTheme.colorScheme.error)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(onClick = { viewModel.loadDashboard() }) {
-                                Text("Retry")
-                            }
+                        Text((uiState as DashboardUiState.Error).message, color = MaterialTheme.colorScheme.error)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(onClick = { viewModel.loadDashboard() }) {
+                            Text("Retry")
                         }
                     }
                 }
                 is DashboardUiState.Content -> {
-                    val dash = state.dashboard
-                    val isOwner = activeBusiness?.role == "OWNER"
+                    val dash = (uiState as DashboardUiState.Content).dashboard
 
-                    // Primary Hero Card (Weekly Overview)
+                    // Alerts
+                    if (dash.alerts.isNotEmpty()) {
+                        dash.alerts.forEach { alertMsg ->
+                            Surface(
+                                color = if (alertMsg.contains("Offline")) Color.Yellow.copy(alpha = 0.15f) else Color.Red.copy(alpha = 0.15f),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            ) {
+                                Text(alertMsg, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = if (alertMsg.contains("Offline")) Color.Yellow else Color.Red)
+                            }
+                        }
+                    }
+
+                    // Key Metrics Cards
                     Card(
                         colors = CardDefaults.cardColors(containerColor = charcoalCard),
                         modifier = Modifier.fillMaxWidth()
@@ -106,29 +108,35 @@ fun DashboardScreen(
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text("Weekly Overview", style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
                             Spacer(modifier = Modifier.height(12.dp))
+
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column {
                                     Text("Weekly Revenue", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                     Text(BigDecimalFormatting.formatKes(dash.weeklyRevenue), style = MaterialTheme.typography.headlineSmall, color = Color.White)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("Sales Count", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                    Text("Weekly Sales", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                     Text("${dash.weeklySalesCount}", style = MaterialTheme.typography.headlineSmall, color = Color.White)
                                 }
                             }
 
-                            if (isOwner) {
-                                Spacer(modifier = Modifier.height(16.dp))
+                            if (dash.weeklyGrossProfit != null || dash.inventoryValuation != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
                                 HorizontalDivider(color = Color.DarkGray)
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
+
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Column {
-                                        Text("Weekly Gross Profit", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                        Text(BigDecimalFormatting.formatKes(dash.weeklyGrossProfit), style = MaterialTheme.typography.titleLarge, color = emeraldAccent)
+                                    dash.weeklyGrossProfit?.let { profit ->
+                                        Column {
+                                            Text("Weekly Gross Profit", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                            Text(BigDecimalFormatting.formatKes(profit), style = MaterialTheme.typography.titleLarge, color = emeraldAccent)
+                                        }
                                     }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text("Inventory Valuation", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                        Text(BigDecimalFormatting.formatKes(dash.inventoryValuation), style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                    dash.inventoryValuation?.let { valAmt ->
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("Inventory Valuation", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                            Text(BigDecimalFormatting.formatKes(valAmt), style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                        }
                                     }
                                 }
                             }
@@ -147,7 +155,7 @@ fun DashboardScreen(
                                 title = "Scan",
                                 icon = Icons.Default.QrCodeScanner,
                                 modifier = Modifier.weight(1f),
-                                onClick = { onNavigateToPos(true) }
+                                onClick = onNavigateToScanner
                             )
                             QuickActionButton(
                                 title = "Record Sale",
@@ -170,56 +178,15 @@ fun DashboardScreen(
                                 onClick = { onNavigateToInventory("stock_in") }
                             )
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            QuickActionButton(
-                                title = "View Inventory",
-                                icon = Icons.Default.Inventory,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onNavigateToInventory("list") }
-                            )
-                            QuickActionButton(
-                                title = "View Analytics",
-                                icon = Icons.Default.Analytics,
-                                modifier = Modifier.weight(1f),
-                                onClick = { onNavigateToAnalytics() }
-                            )
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Alerts & Stock Watch
-                    if (dash.alerts.isNotEmpty()) {
-                        Text("System Alerts", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    // Recent Transactions List
+                    if (dash.recentTransactions.isNotEmpty()) {
+                        Text("Recent Transactions", style = MaterialTheme.typography.titleMedium, color = Color.White)
                         Spacer(modifier = Modifier.height(8.dp))
-                        dash.alerts.forEach { alert ->
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = charcoalCard),
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                            ) {
-                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Info, contentDescription = null, tint = emeraldAccent)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(alert, style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(20.dp))
-                    }
 
-                    // Recent Transactions
-                    Text("Recent Transactions", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (dash.recentTransactions.isEmpty()) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = charcoalCard),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                Text("No sales recorded yet. Start selling using POS!", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
-                            }
-                        }
-                    } else {
                         dash.recentTransactions.forEach { tx ->
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = charcoalCard),
@@ -231,7 +198,7 @@ fun DashboardScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text("Receipt #${tx.receiptNumber}", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                                        Text(tx.receiptNumber, style = MaterialTheme.typography.titleSmall, color = Color.White)
                                         Text(tx.createdAt, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                     }
                                     Text(BigDecimalFormatting.formatKes(tx.totalAmount), style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
@@ -252,23 +219,18 @@ fun QuickActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val charcoalCard = Color(0xFF1A1D24)
-    val emeraldAccent = Color(0xFF10B981)
-
     Card(
-        colors = CardDefaults.cardColors(containerColor = charcoalCard),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1D24)),
+        onClick = onClick,
         modifier = modifier
-            .height(80.dp)
-            .clickable(onClick = onClick)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(icon, contentDescription = title, tint = emeraldAccent)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(title, style = MaterialTheme.typography.bodySmall, color = Color.White)
+            Icon(icon, contentDescription = title, tint = Color(0xFF10B981), modifier = Modifier.size(32.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(title, style = MaterialTheme.typography.labelLarge, color = Color.White)
         }
     }
 }

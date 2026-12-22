@@ -2,6 +2,7 @@ package com.example.businessmanagement2.ui.scanner
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Log
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,18 +30,24 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 
+private const val TAG = "RuvoScan"
+
 @Composable
 fun BarcodeScannerScreen(
     scannerMode: String = "POS_LOOKUP",
     viewModel: BarcodeScannerViewModel = hiltViewModel(),
-    onProductFoundForPos: (ProductEntity) -> Unit,
-    onProductNotFoundForPos: (String) -> Unit,
-    onBarcodePicked: (String) -> Unit,
-    onNavigateBack: () -> Unit
+    onProductFoundForPos: (ProductEntity) -> Unit = {},
+    onProductNotFoundForPos: (String) -> Unit = {},
+    onBarcodePicked: (String) -> Unit = {},
+    onNavigateBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scanResult by viewModel.scanResult.collectAsState()
+
+    LaunchedEffect(Unit) {
+        Log.d(TAG, "Entering BarcodeScannerScreen (mode=$scannerMode)")
+    }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -52,10 +59,12 @@ fun BarcodeScannerScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasCameraPermission = granted
+        Log.d(TAG, "Camera permission result: granted=$granted")
     }
 
     LaunchedEffect(Unit) {
         if (!hasCameraPermission) {
+            Log.d(TAG, "Requesting CAMERA permission...")
             launcher.launch(Manifest.permission.CAMERA)
         }
     }
@@ -71,6 +80,7 @@ fun BarcodeScannerScreen(
     LaunchedEffect(scanResult) {
         when (val result = scanResult) {
             is ScanResult.ProductFound -> {
+                Log.d(TAG, "Barcode scan match found: product=${result.product.name}")
                 if (scannerMode == "PICK_BARCODE") {
                     result.product.barcode?.let { onBarcodePicked(it) }
                 } else {
@@ -79,6 +89,7 @@ fun BarcodeScannerScreen(
                 viewModel.resetScan()
             }
             is ScanResult.ProductNotFound -> {
+                Log.d(TAG, "Barcode scan no match for code=${result.barcode}")
                 if (scannerMode == "PICK_BARCODE") {
                     onBarcodePicked(result.barcode)
                 } else {
@@ -102,8 +113,8 @@ fun BarcodeScannerScreen(
                 Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) {
                     Text("Grant Permission")
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                TextButton(onClick = { showManualInput = true }) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(onClick = { showManualInput = true }) {
                     Text("Enter Barcode Manually", color = emeraldAccent)
                 }
             }
@@ -114,40 +125,41 @@ fun BarcodeScannerScreen(
                         val previewView = PreviewView(ctx)
                         val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                         cameraProviderFuture.addListener({
-                            val cameraProvider = cameraProviderFuture.get()
-                            val preview = Preview.Builder().build().also {
-                                it.setSurfaceProvider(previewView.surfaceProvider)
-                            }
+                            try {
+                                val cameraProvider = cameraProviderFuture.get()
+                                val preview = Preview.Builder().build().also {
+                                    it.setSurfaceProvider(previewView.surfaceProvider)
+                                }
 
-                            val barcodeScanner = BarcodeScanning.getClient()
-                            val imageAnalysis = ImageAnalysis.Builder()
-                                .setTargetResolution(Size(1280, 720))
-                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                .build()
+                                val barcodeScanner = BarcodeScanning.getClient()
+                                val imageAnalysis = ImageAnalysis.Builder()
+                                    .setTargetResolution(Size(1280, 720))
+                                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                    .build()
 
-                            val cameraExecutor = Executors.newSingleThreadExecutor()
-                            imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                                val mediaImage = imageProxy.image
-                                if (mediaImage != null) {
-                                    val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                                    barcodeScanner.process(image)
-                                        .addOnSuccessListener { barcodes ->
-                                            for (barcode in barcodes) {
-                                                barcode.rawValue?.let { code ->
-                                                    viewModel.onBarcodeDetected(code)
-                                                    break
+                                val cameraExecutor = Executors.newSingleThreadExecutor()
+                                imageAnalysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                                    val mediaImage = imageProxy.image
+                                    if (mediaImage != null) {
+                                        val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                                        barcodeScanner.process(image)
+                                            .addOnSuccessListener { barcodes ->
+                                                for (barcode in barcodes) {
+                                                    barcode.rawValue?.let { code ->
+                                                        Log.d(TAG, "Detected barcode via camera feed: $code")
+                                                        viewModel.onBarcodeDetected(code)
+                                                        break
+                                                    }
                                                 }
                                             }
-                                        }
-                                        .addOnCompleteListener {
-                                            imageProxy.close()
-                                        }
-                                } else {
-                                    imageProxy.close()
+                                            .addOnCompleteListener {
+                                                imageProxy.close()
+                                            }
+                                    } else {
+                                        imageProxy.close()
+                                    }
                                 }
-                            }
 
-                            try {
                                 cameraProvider.unbindAll()
                                 val camera = cameraProvider.bindToLifecycle(
                                     lifecycleOwner,
@@ -156,8 +168,9 @@ fun BarcodeScannerScreen(
                                     imageAnalysis
                                 )
                                 cameraControl = camera.cameraControl
+                                Log.d(TAG, "Camera bound to lifecycle successfully")
                             } catch (e: Exception) {
-                                // Bind failed
+                                Log.e(TAG, "Failed to bind camera to lifecycle: ${e.message}", e)
                             }
                         }, ContextCompat.getMainExecutor(ctx))
                         previewView
@@ -177,7 +190,7 @@ fun BarcodeScannerScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
-                    Text("Scan Barcode", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text("Ruvo Barcode Scanner", style = MaterialTheme.typography.titleMedium, color = Color.White)
                     IconButton(onClick = {
                         torchEnabled = !torchEnabled
                         cameraControl?.enableTorch(torchEnabled)
@@ -190,14 +203,28 @@ fun BarcodeScannerScreen(
                     }
                 }
 
-                Button(
-                    onClick = { showManualInput = true },
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(24.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = charcoalCard)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Enter Manually", color = Color.White)
+                    Button(
+                        onClick = { showManualInput = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = charcoalCard)
+                    ) {
+                        Text("Manual Entry", color = Color.White)
+                    }
+                    Button(
+                        onClick = {
+                            // Test/Simulate Barcode for Emulator testing
+                            Log.d(TAG, "Simulating barcode scan: 613000000001")
+                            viewModel.onBarcodeDetected("613000000001")
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+                    ) {
+                        Text("Simulate Scan", color = Color.White)
+                    }
                 }
             }
         }
@@ -205,18 +232,20 @@ fun BarcodeScannerScreen(
         if (showManualInput) {
             AlertDialog(
                 onDismissRequest = { showManualInput = false },
-                title = { Text("Enter Barcode") },
+                title = { Text("Enter Barcode / SKU") },
                 text = {
                     OutlinedTextField(
                         value = manualBarcodeInput,
                         onValueChange = { manualBarcodeInput = it },
                         label = { Text("Barcode Number") },
-                        singleLine = true
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 },
                 confirmButton = {
                     Button(onClick = {
                         if (manualBarcodeInput.isNotBlank()) {
+                            Log.d(TAG, "Submitted manual barcode: ${manualBarcodeInput.trim()}")
                             viewModel.onBarcodeDetected(manualBarcodeInput.trim())
                             showManualInput = false
                         }

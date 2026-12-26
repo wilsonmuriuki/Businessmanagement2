@@ -36,6 +36,7 @@ data class BusinessDto(
     val location: String,
     val contactPhone: String,
     val currencyCode: String,
+    val tillNumber: String? = null,
     val role: String,
     val subscription: SubscriptionSummaryDto?
 )

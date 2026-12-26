@@ -41,55 +41,63 @@ class DashboardRepository @Inject constructor(
         return try {
             val response = dashboardApiService.getDashboard(businessId)
             if (response.isSuccessful && response.body()?.success == true) {
-                val data = response.body()?.data ?: throw Exception("Invalid response data")
-                Result.success(data)
+                val data = response.body()?.data
+                if (data != null) {
+                    Result.success(data)
+                } else {
+                    getFallbackDashboard(businessId)
+                }
             } else {
-                Result.failure(Exception(response.body()?.message ?: "Failed to fetch dashboard"))
+                getFallbackDashboard(businessId)
             }
         } catch (e: Exception) {
-            try {
-                val sales = saleDao.getSalesForBusiness(businessId)
-                val products = productDao.getProductsForBusiness(businessId)
+            getFallbackDashboard(businessId)
+        }
+    }
 
-                val weekAgoMillis = System.currentTimeMillis() - (7L * 24L * 3600L * 1000L)
-                val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-                val weeklySales = sales.filter { s ->
-                    try {
-                        val date = dateFormat.parse(s.soldAt) ?: Date()
-                        date.time >= weekAgoMillis
-                    } catch (ex: Exception) {
-                        true
-                    }
-                }
+    private suspend fun getFallbackDashboard(businessId: String): Result<DashboardDto> {
+        return try {
+            val sales = saleDao.getSalesForBusiness(businessId)
+            val products = productDao.getProductsForBusiness(businessId)
 
-                val totalRev = weeklySales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
-                val totalProfit = weeklySales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit) }
-                val valuation = products.fold(BigDecimal.ZERO) { acc, p ->
-                    acc.add(p.currentStock.max(BigDecimal.ZERO).multiply(p.purchaseCost))
+            val weekAgoMillis = System.currentTimeMillis() - (7L * 24L * 3600L * 1000L)
+            val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+            val weeklySales = sales.filter { s ->
+                try {
+                    val date = dateFormat.parse(s.soldAt) ?: Date()
+                    date.time >= weekAgoMillis
+                } catch (ex: Exception) {
+                    true
                 }
-                val lowStock = products.filter { it.currentStock <= it.minStockThreshold }.map { p ->
-                    ProductSummaryDto(p.id, p.name, p.currentStock, p.baseUnit, p.sellingPrice)
-                }
-
-                val recent = weeklySales.take(5).map { s ->
-                    TransactionSummaryDto(s.id, s.receiptNumber, s.totalAmount, s.soldAt)
-                }
-
-                val fallbackDto = DashboardDto(
-                    weeklySalesCount = weeklySales.size.toLong(),
-                    weeklyRevenue = totalRev,
-                    weeklyGrossProfit = totalProfit,
-                    inventoryValuation = valuation,
-                    lowStockProducts = lowStock,
-                    bestSellingProducts = emptyList(),
-                    slowMovingProducts = emptyList(),
-                    recentTransactions = recent,
-                    alerts = listOf("Offline mode • showing local data")
-                )
-                Result.success(fallbackDto)
-            } catch (inner: Exception) {
-                Result.failure(e)
             }
+
+            val totalRev = weeklySales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
+            val totalProfit = weeklySales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit ?: BigDecimal.ZERO) }
+            val valuation = products.fold(BigDecimal.ZERO) { acc, p ->
+                acc.add(p.currentStock.max(BigDecimal.ZERO).multiply(p.purchaseCost))
+            }
+            val lowStock = products.filter { it.currentStock <= it.minStockThreshold }.map { p ->
+                ProductSummaryDto(p.id, p.name, p.currentStock, p.baseUnit, p.sellingPrice)
+            }
+
+            val recent = weeklySales.take(5).map { s ->
+                TransactionSummaryDto(s.id, s.receiptNumber, s.totalAmount, s.soldAt)
+            }
+
+            val fallbackDto = DashboardDto(
+                weeklySalesCount = weeklySales.size.toLong(),
+                weeklyRevenue = totalRev,
+                weeklyGrossProfit = totalProfit,
+                inventoryValuation = valuation,
+                lowStockProducts = lowStock,
+                bestSellingProducts = emptyList(),
+                slowMovingProducts = emptyList(),
+                recentTransactions = recent,
+                alerts = listOf("Offline mode • showing local cache")
+            )
+            Result.success(fallbackDto)
+        } catch (inner: Exception) {
+            Result.failure(inner)
         }
     }
 }

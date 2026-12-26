@@ -2,6 +2,8 @@ package com.example.businessmanagement2.data.local
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.businessmanagement2.data.local.dao.BusinessDao
 import com.example.businessmanagement2.data.local.dao.ProductDao
 import com.example.businessmanagement2.data.local.dao.SaleDao
@@ -15,6 +17,31 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE businesses ADD COLUMN tillNumber TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE sales ADD COLUMN paidTotal TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE sales ADD COLUMN status TEXT NOT NULL DEFAULT 'PAID'")
+        db.execSQL("ALTER TABLE sales ADD COLUMN mpesaReceiptCode TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE sales ADD COLUMN senderName TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE sales ADD COLUMN mpesaTimestamp TEXT DEFAULT NULL")
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `receipt_tenders` (
+                `id` TEXT NOT NULL,
+                `saleId` TEXT NOT NULL,
+                `businessId` TEXT NOT NULL,
+                `tenderType` TEXT NOT NULL,
+                `amount` TEXT NOT NULL,
+                `mpesaReceiptCode` TEXT DEFAULT NULL,
+                `senderName` TEXT DEFAULT NULL,
+                `mpesaTimestamp` TEXT DEFAULT NULL,
+                `createdAt` TEXT NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+        """.trimIndent())
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -27,6 +54,7 @@ object DatabaseModule {
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
         )
+            .addMigrations(MIGRATION_7_8)
             .build()
     }
 

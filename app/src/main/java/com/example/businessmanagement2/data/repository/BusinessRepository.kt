@@ -44,7 +44,8 @@ class BusinessRepository @Inject constructor(
                         subscriptionStatus = dto.subscription?.status ?: "TRIALING",
                         monthlyAmount = dto.subscription?.monthlyAmount ?: "300.00",
                         trialEndsAt = dto.subscription?.trialEndsAt,
-                        isActiveBusiness = isSelected
+                        isActiveBusiness = isSelected,
+                        tillNumber = dto.tillNumber
                     )
                 }
 
@@ -89,7 +90,8 @@ class BusinessRepository @Inject constructor(
                     subscriptionStatus = dto.subscription?.status ?: "TRIALING",
                     monthlyAmount = dto.subscription?.monthlyAmount ?: "300.00",
                     trialEndsAt = dto.subscription?.trialEndsAt,
-                    isActiveBusiness = true
+                    isActiveBusiness = true,
+                    tillNumber = dto.tillNumber
                 )
                 businessDao.clearActiveBusinesses()
                 businessDao.insertBusiness(entity)
@@ -129,7 +131,8 @@ class BusinessRepository @Inject constructor(
                     subscriptionStatus = dto.subscription?.status ?: existing?.subscriptionStatus ?: "TRIALING",
                     monthlyAmount = dto.subscription?.monthlyAmount ?: existing?.monthlyAmount ?: "300.00",
                     trialEndsAt = dto.subscription?.trialEndsAt ?: existing?.trialEndsAt,
-                    isActiveBusiness = existing?.isActiveBusiness ?: true
+                    isActiveBusiness = existing?.isActiveBusiness ?: true,
+                    tillNumber = dto.tillNumber ?: existing?.tillNumber
                 )
                 businessDao.insertBusiness(entity)
                 Result.success(entity)

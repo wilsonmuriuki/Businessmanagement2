@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,21 +20,29 @@ import java.math.BigDecimal
 @Composable
 fun AddEditProductScreen(
     productId: String? = null,
+    scannedBarcode: String? = null,
     viewModel: ProductViewModel = hiltViewModel(),
+    onNavigateToScanner: () -> Unit = {},
     onNavigateBack: () -> Unit
 ) {
     val products by viewModel.products.collectAsState()
     val activeBusiness by viewModel.activeBusiness.collectAsState()
     val existingProduct = remember(productId, products) { products.find { it.id == productId } }
 
-    var name by remember(existingProduct) { mutableStateOf(existingProduct?.name ?: "") }
-    var category by remember(existingProduct) { mutableStateOf(existingProduct?.category ?: "Grains & Flour") }
-    var barcode by remember(existingProduct) { mutableStateOf(existingProduct?.barcode ?: "") }
-    var baseUnit by remember(existingProduct) { mutableStateOf(existingProduct?.baseUnit ?: "UNIT") }
-    var sellingPriceStr by remember(existingProduct) { mutableStateOf(existingProduct?.sellingPrice?.toPlainString() ?: "") }
-    var purchaseCostStr by remember(existingProduct) { mutableStateOf(existingProduct?.purchaseCost?.toPlainString() ?: "") }
-    var initialStockStr by remember(existingProduct) { mutableStateOf(existingProduct?.currentStock?.toPlainString() ?: "0") }
-    var minStockStr by remember(existingProduct) { mutableStateOf(existingProduct?.minStockThreshold?.toPlainString() ?: "0") }
+    var name by rememberSaveable(existingProduct) { mutableStateOf(existingProduct?.name ?: "") }
+    var category by rememberSaveable(existingProduct) { mutableStateOf(existingProduct?.category ?: "Grains & Flour") }
+    var barcode by rememberSaveable(existingProduct) { mutableStateOf(existingProduct?.barcode ?: "") }
+    var baseUnit by rememberSaveable(existingProduct) { mutableStateOf(existingProduct?.baseUnit ?: "UNIT") }
+    var sellingPriceStr by rememberSaveable(existingProduct) { mutableStateOf(existingProduct?.sellingPrice?.toPlainString() ?: "") }
+    var purchaseCostStr by rememberSaveable(existingProduct) { mutableStateOf(existingProduct?.purchaseCost?.toPlainString() ?: "") }
+    var initialStockStr by rememberSaveable(existingProduct) { mutableStateOf(existingProduct?.currentStock?.toPlainString() ?: "0") }
+    var minStockStr by rememberSaveable(existingProduct) { mutableStateOf(existingProduct?.minStockThreshold?.toPlainString() ?: "0") }
+
+    LaunchedEffect(scannedBarcode) {
+        if (!scannedBarcode.isNullOrBlank()) {
+            barcode = scannedBarcode
+        }
+    }
 
     val categories = listOf("Grains & Flour", "Dairy", "Cooking Oil", "Eggs & Poultry", "Beverages", "Household")
     val units = listOf("UNIT", "KG", "G", "L", "ML")
@@ -103,7 +112,7 @@ fun AddEditProductScreen(
                     singleLine = true
                 )
                 Button(
-                    onClick = { /* Phase 7 Scanner hook */ },
+                    onClick = onNavigateToScanner,
                     modifier = Modifier.align(Alignment.CenterVertically)
                 ) {
                     Text("Scan Barcode")

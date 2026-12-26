@@ -7,10 +7,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.businessmanagement2.ui.analytics.AnalyticsScreen
 import com.example.businessmanagement2.ui.auth.AuthNavGraph
 import com.example.businessmanagement2.ui.auth.AuthState
@@ -27,6 +29,7 @@ import com.example.businessmanagement2.ui.inventory.InventoryScreen
 import com.example.businessmanagement2.ui.more.MoreScreen
 import com.example.businessmanagement2.ui.navigation.BottomNavScreen
 import com.example.businessmanagement2.ui.pos.PosScreen
+import com.example.businessmanagement2.ui.pos.PosViewModel
 import com.example.businessmanagement2.ui.scanner.BarcodeScannerScreen
 import com.example.businessmanagement2.ui.subscription.SubscriptionScreen
 
@@ -95,6 +98,7 @@ fun AuthenticatedAppScaffold(
 ) {
     val navController = rememberNavController()
     val navItems = BottomNavScreen.items
+    val posViewModel: PosViewModel = hiltViewModel()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -134,13 +138,21 @@ fun AuthenticatedAppScaffold(
                     onNavigateToPos = { navController.navigate(BottomNavScreen.Pos.route) },
                     onNavigateToInventory = { action -> navController.navigate(BottomNavScreen.Inventory.route) },
                     onNavigateToAnalytics = { navController.navigate(BottomNavScreen.Analytics.route) },
-                    onNavigateToScanner = { navController.navigate("barcode_scanner") }
+                    onNavigateToScanner = { navController.navigate("barcode_scanner?mode=POS_LOOKUP") }
                 )
             }
-            composable(BottomNavScreen.Inventory.route) { InventoryScreen() }
+            composable(BottomNavScreen.Inventory.route) { backStackEntry ->
+                val scannedBarcode = backStackEntry.savedStateHandle.get<String?>("scanned_barcode")
+                InventoryScreen(
+                    scannedBarcode = scannedBarcode,
+                    onNavigateToScanner = { mode -> navController.navigate("barcode_scanner?mode=$mode") },
+                    onClearScannedBarcode = { backStackEntry.savedStateHandle.remove<String?>("scanned_barcode") }
+                )
+            }
             composable(BottomNavScreen.Pos.route) {
                 PosScreen(
-                    onNavigateToScanner = { navController.navigate("barcode_scanner") }
+                    viewModel = posViewModel,
+                    onNavigateToScanner = { navController.navigate("barcode_scanner?mode=POS_LOOKUP") }
                 )
             }
             composable(BottomNavScreen.Analytics.route) {
@@ -188,14 +200,28 @@ fun AuthenticatedAppScaffold(
                     onNavigateBack = { navController.popBackStack() }
                 )
             }
-            composable("barcode_scanner") {
+            composable(
+                route = "barcode_scanner?mode={mode}",
+                arguments = listOf(navArgument("mode") { type = NavType.StringType; defaultValue = "POS_LOOKUP" })
+            ) { backStackEntry ->
+                val mode = backStackEntry.arguments?.getString("mode") ?: "POS_LOOKUP"
                 BarcodeScannerScreen(
-                    scannerMode = "POS_LOOKUP",
+                    scannerMode = mode,
                     onProductFoundForPos = { product ->
-                        navController.navigate(BottomNavScreen.Pos.route)
+                        posViewModel.addToCart(product)
+                        navController.navigate(BottomNavScreen.Pos.route) {
+                            popUpTo("barcode_scanner?mode={mode}") { inclusive = true }
+                        }
                     },
                     onProductNotFoundForPos = { barcode ->
-                        navController.navigate(BottomNavScreen.Pos.route)
+                        posViewModel.setScannedNotFoundBarcode(barcode)
+                        navController.navigate(BottomNavScreen.Pos.route) {
+                            popUpTo("barcode_scanner?mode={mode}") { inclusive = true }
+                        }
+                    },
+                    onBarcodePicked = { barcode ->
+                        navController.previousBackStackEntry?.savedStateHandle?.set("scanned_barcode", barcode)
+                        navController.popBackStack()
                     },
                     onNavigateBack = { navController.popBackStack() }
                 )

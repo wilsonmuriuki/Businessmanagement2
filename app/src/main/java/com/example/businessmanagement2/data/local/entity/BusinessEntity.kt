@@ -16,5 +16,6 @@ data class BusinessEntity(
     val subscriptionStatus: String,
     val monthlyAmount: String,
     val trialEndsAt: String?,
-    val isActiveBusiness: Boolean
+    val isActiveBusiness: Boolean,
+    val tillNumber: String? = null
 )

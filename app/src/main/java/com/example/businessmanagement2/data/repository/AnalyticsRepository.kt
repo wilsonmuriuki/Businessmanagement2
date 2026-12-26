@@ -5,9 +5,10 @@ import com.example.businessmanagement2.data.local.dao.ProductDao
 import com.example.businessmanagement2.data.local.dao.SaleDao
 import com.example.businessmanagement2.data.remote.*
 import kotlinx.coroutines.flow.first
-import java.io.IOException
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.SimpleDateFormat
+import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,6 +19,8 @@ class AnalyticsRepository @Inject constructor(
     private val productDao: ProductDao,
     private val tokenStorage: TokenStorage
 ) {
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+
     suspend fun getSalesAnalytics(granularity: String, days: Int): Result<SalesAnalyticsDto> {
         val businessId = tokenStorage.cachedActiveBusinessId ?: tokenStorage.activeBusinessIdFlow.first()
         if (businessId.isNullOrBlank()) return Result.failure(Exception("No active business"))
@@ -27,12 +30,29 @@ class AnalyticsRepository @Inject constructor(
             if (response.isSuccessful && response.body()?.success == true) {
                 Result.success(response.body()?.data ?: throw Exception("Invalid response"))
             } else {
-                Result.failure(Exception(response.body()?.message ?: "Failed to fetch sales analytics"))
+                getLocalSalesAnalytics(businessId, days)
             }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            getLocalSalesAnalytics(businessId, days)
+        }
+    }
+
+    private suspend fun getLocalSalesAnalytics(businessId: String, days: Int): Result<SalesAnalyticsDto> {
+        return try {
             val sales = saleDao.getSalesForBusiness(businessId)
-            val totalRev = sales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
-            val totalProfit = sales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit) }
+            val cutoffMillis = System.currentTimeMillis() - (days.toLong() * 24L * 3600L * 1000L)
+
+            val filteredSales = sales.filter { s ->
+                try {
+                    val date = dateFormat.parse(s.soldAt) ?: Date()
+                    date.time >= cutoffMillis
+                } catch (ex: Exception) {
+                    true
+                }
+            }
+
+            val totalRev = filteredSales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
+            val totalProfit = filteredSales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit ?: BigDecimal.ZERO) }
             val margin = if (totalRev > BigDecimal.ZERO) {
                 totalProfit.divide(totalRev, 4, RoundingMode.HALF_UP).multiply(BigDecimal(100))
             } else {
@@ -41,14 +61,14 @@ class AnalyticsRepository @Inject constructor(
 
             val fallback = SalesAnalyticsDto(
                 points = emptyList(),
-                totalSalesCount = sales.size.toLong(),
+                totalSalesCount = filteredSales.size.toLong(),
                 totalRevenue = totalRev,
                 totalGrossProfit = totalProfit,
                 overallGrossMarginPercent = margin
             )
             Result.success(fallback)
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (inner: Exception) {
+            Result.failure(inner)
         }
     }
 
@@ -61,18 +81,74 @@ class AnalyticsRepository @Inject constructor(
             if (response.isSuccessful && response.body()?.success == true) {
                 Result.success(response.body()?.data ?: throw Exception("Invalid response"))
             } else {
-                Result.failure(Exception(response.body()?.message ?: "Failed to fetch product analytics"))
+                getLocalProductAnalytics(businessId, days, limit)
             }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            getLocalProductAnalytics(businessId, days, limit)
+        }
+    }
+
+    private suspend fun getLocalProductAnalytics(businessId: String, days: Int, limit: Int): Result<ProductAnalyticsDto> {
+        return try {
+            val sales = saleDao.getSalesForBusiness(businessId)
+            val cutoffMillis = System.currentTimeMillis() - (days.toLong() * 24L * 3600L * 1000L)
+            val filteredSales = sales.filter { s ->
+                try {
+                    val date = dateFormat.parse(s.soldAt) ?: Date()
+                    date.time >= cutoffMillis
+                } catch (ex: Exception) {
+                    true
+                }
+            }
+
+            val productMap = mutableMapOf<String, ProductPerformanceItemDto>()
+            for (s in filteredSales) {
+                val items = saleDao.getSaleItems(s.id)
+                for (item in items) {
+                    val existing = productMap.getOrPut(item.productId) {
+                        ProductPerformanceItemDto(
+                            productId = item.productId,
+                            productName = item.productNameSnapshot,
+                            category = "General",
+                            quantitySold = BigDecimal.ZERO,
+                            revenue = BigDecimal.ZERO,
+                            totalProfit = BigDecimal.ZERO,
+                            marginPercent = BigDecimal.ZERO
+                        )
+                    }
+                    val newQty = existing.quantitySold.add(item.baseQuantity)
+                    val newRev = existing.revenue.add(item.lineTotal)
+                    val lineProf = item.lineProfit ?: BigDecimal.ZERO
+                    val newProfit = (existing.totalProfit ?: BigDecimal.ZERO).add(lineProf)
+                    val margin = if (newRev > BigDecimal.ZERO) newProfit.divide(newRev, 4, RoundingMode.HALF_UP).multiply(BigDecimal(100)) else BigDecimal.ZERO
+
+                    productMap[item.productId] = ProductPerformanceItemDto(
+                        productId = item.productId,
+                        productName = item.productNameSnapshot,
+                        category = "General",
+                        quantitySold = newQty,
+                        revenue = newRev,
+                        totalProfit = newProfit,
+                        marginPercent = margin
+                    )
+                }
+            }
+
+            val list = productMap.values.toList()
+            val bestSelling = list.sortedByDescending { it.quantitySold }.take(limit)
+            val topRevenue = list.sortedByDescending { it.revenue }.take(limit)
+            val mostProfitable = list.sortedByDescending { it.totalProfit ?: BigDecimal.ZERO }.take(limit)
+            val slowMoving = list.sortedBy { it.quantitySold }.take(limit)
+
             val fallback = ProductAnalyticsDto(
-                bestSelling = emptyList(),
-                slowMoving = emptyList(),
-                topRevenue = emptyList(),
-                mostProfitable = emptyList()
+                bestSelling = bestSelling,
+                slowMoving = slowMoving,
+                topRevenue = topRevenue,
+                mostProfitable = mostProfitable
             )
             Result.success(fallback)
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (inner: Exception) {
+            Result.failure(inner)
         }
     }
 
@@ -85,11 +161,17 @@ class AnalyticsRepository @Inject constructor(
             if (response.isSuccessful && response.body()?.success == true) {
                 Result.success(response.body()?.data ?: throw Exception("Invalid response"))
             } else {
-                Result.failure(Exception(response.body()?.message ?: "Failed to fetch recommendations"))
+                getLocalInventoryRecommendations(businessId)
             }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            getLocalInventoryRecommendations(businessId)
+        }
+    }
+
+    private suspend fun getLocalInventoryRecommendations(businessId: String): Result<InventoryRecommendationsDto> {
+        return try {
             val products = productDao.getProductsForBusiness(businessId)
-            val recs = products.filter { it.currentStock <= it.minStockThreshold }.map { p ->
+            val recs = products.map { p ->
                 RestockRecommendationItemDto(
                     productId = p.id,
                     productName = p.name,
@@ -100,17 +182,20 @@ class AnalyticsRepository @Inject constructor(
                     averageDailyVelocity = BigDecimal.ZERO,
                     daysOfStockRemaining = BigDecimal.ZERO,
                     recommendedRestockQuantity = p.minStockThreshold.subtract(p.currentStock).max(BigDecimal.ONE),
-                    urgencyLevel = if (p.currentStock < BigDecimal.ZERO) "CRITICAL_NEGATIVE" else "LOW_OR_SOON",
-                    reason = "Low stock (offline cache)"
+                    urgencyLevel = if (p.currentStock <= p.minStockThreshold) (if (p.currentStock < BigDecimal.ZERO) "CRITICAL_NEGATIVE" else "LOW_OR_SOON") else "HEALTHY",
+                    reason = if (p.currentStock <= p.minStockThreshold) "Stock at or below minimum threshold" else "Stock level is sufficient"
                 )
+            }
+            val valuation = products.fold(BigDecimal.ZERO) { acc, p ->
+                acc.add(p.currentStock.max(BigDecimal.ZERO).multiply(p.purchaseCost))
             }
             val fallback = InventoryRecommendationsDto(
                 recommendations = recs,
-                inventoryValuation = BigDecimal.ZERO
+                inventoryValuation = valuation
             )
             Result.success(fallback)
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (inner: Exception) {
+            Result.failure(inner)
         }
     }
 }

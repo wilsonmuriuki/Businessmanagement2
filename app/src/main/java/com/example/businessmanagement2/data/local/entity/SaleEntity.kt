@@ -18,5 +18,10 @@ data class SaleEntity(
     val grossProfit: BigDecimal?,
     val paymentMethod: String,
     val notes: String?,
-    val soldAt: String
+    val soldAt: String,
+    val paidTotal: BigDecimal? = null,
+    val status: String = "PAID",
+    val mpesaReceiptCode: String? = null,
+    val senderName: String? = null,
+    val mpesaTimestamp: String? = null
 )

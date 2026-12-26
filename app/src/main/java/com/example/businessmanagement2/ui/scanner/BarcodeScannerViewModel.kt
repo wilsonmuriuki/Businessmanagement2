@@ -33,14 +33,18 @@ class BarcodeScannerViewModel @Inject constructor(
         lastScannedCode = rawValue
         lastScanTime = now
 
-        val businessId = activeBusiness.value?.id ?: return
         viewModelScope.launch {
             _scanResult.value = ScanResult.Loading
-            val product = productDao.getProductByBarcode(businessId, rawValue)
-            if (product != null) {
-                _scanResult.value = ScanResult.ProductFound(product)
-            } else {
-                _scanResult.value = ScanResult.ProductNotFound(rawValue)
+            try {
+                val business = businessRepository.activeBusinessFlow.filterNotNull().first()
+                val product = productDao.getProductByBarcode(business.id, rawValue)
+                if (product != null) {
+                    _scanResult.value = ScanResult.ProductFound(product)
+                } else {
+                    _scanResult.value = ScanResult.ProductNotFound(rawValue)
+                }
+            } catch (e: Exception) {
+                _scanResult.value = ScanResult.Error("Lookup failed: ${e.message}")
             }
         }
     }
@@ -55,4 +59,5 @@ sealed interface ScanResult {
     object Loading : ScanResult
     data class ProductFound(val product: ProductEntity) : ScanResult
     data class ProductNotFound(val barcode: String) : ScanResult
+    data class Error(val message: String) : ScanResult
 }

@@ -11,6 +11,7 @@ import com.example.businessmanagement2.data.local.dao.SyncDao
 import com.example.businessmanagement2.data.local.dao.UserDao
 import com.example.businessmanagement2.data.local.entity.BusinessEntity
 import com.example.businessmanagement2.data.local.entity.ProductEntity
+import com.example.businessmanagement2.data.local.entity.ReceiptTenderEntity
 import com.example.businessmanagement2.data.local.entity.SaleEntity
 import com.example.businessmanagement2.data.local.entity.SaleItemEntity
 import com.example.businessmanagement2.data.local.entity.StockMovementEntity
@@ -19,7 +20,7 @@ import com.example.businessmanagement2.data.local.entity.SyncQueueEntity
 import com.example.businessmanagement2.data.local.entity.SyncStateEntity
 import com.example.businessmanagement2.data.local.entity.UserEntity
 
-@Database(entities = [SyncMetaEntity::class, UserEntity::class, BusinessEntity::class, ProductEntity::class, StockMovementEntity::class, SaleEntity::class, SaleItemEntity::class, SyncQueueEntity::class, SyncStateEntity::class], version = 7, exportSchema = false)
+@Database(entities = [SyncMetaEntity::class, UserEntity::class, BusinessEntity::class, ProductEntity::class, StockMovementEntity::class, SaleEntity::class, SaleItemEntity::class, ReceiptTenderEntity::class, SyncQueueEntity::class, SyncStateEntity::class], version = 8, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun userDao(): UserDao

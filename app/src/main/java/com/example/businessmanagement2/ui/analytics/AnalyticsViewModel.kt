@@ -2,12 +2,15 @@ package com.example.businessmanagement2.ui.analytics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.businessmanagement2.data.local.entity.SaleEntity
 import com.example.businessmanagement2.data.remote.InventoryRecommendationsDto
 import com.example.businessmanagement2.data.remote.ProductAnalyticsDto
 import com.example.businessmanagement2.data.remote.SalesAnalyticsDto
 import com.example.businessmanagement2.data.repository.AnalyticsRepository
 import com.example.businessmanagement2.data.repository.BusinessRepository
+import com.example.businessmanagement2.data.repository.PosRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -16,11 +19,17 @@ import javax.inject.Inject
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
     private val analyticsRepository: AnalyticsRepository,
-    private val businessRepository: BusinessRepository
+    private val businessRepository: BusinessRepository,
+    private val posRepository: PosRepository
 ) : ViewModel() {
 
     val activeBusiness = businessRepository.activeBusinessFlow
         .stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val salesFlow: StateFlow<List<SaleEntity>> = activeBusiness.flatMapLatest { b ->
+        if (b == null) flowOf(emptyList()) else posRepository.getSalesFlow(b.id)
+    }.stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = emptyList())
 
     val selectedDays = MutableStateFlow(30)
     val selectedGranularity = MutableStateFlow("DAILY")

@@ -145,6 +145,33 @@ fun AnalyticsScreen(
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Closing Summary: Cash Drawer vs M-Pesa Till Total
+                    val salesEntities by viewModel.salesFlow.collectAsState()
+                    val cashSalesTotal = salesEntities.filter { it.paymentMethod.contains("CASH", ignoreCase = true) }.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
+                    val mpesaSalesTotal = salesEntities.filter { it.paymentMethod.contains("MPESA", ignoreCase = true) || it.paymentMethod.contains("TILL", ignoreCase = true) }.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = charcoalCard),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Payment Summary (Closing / Reconciliation)", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column {
+                                    Text("Cash Drawer Total", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                    Text(BigDecimalFormatting.formatKes(cashSalesTotal), style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("M-Pesa Till Total", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                    Text(BigDecimalFormatting.formatKes(mpesaSalesTotal), style = MaterialTheme.typography.titleLarge, color = emeraldAccent)
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(20.dp))
 
                     // Product Performance Section

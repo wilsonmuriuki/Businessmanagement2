@@ -9,6 +9,7 @@ import com.example.businessmanagement2.data.remote.DashboardDto
 import com.example.businessmanagement2.data.remote.ProductSummaryDto
 import com.example.businessmanagement2.data.remote.TransactionSummaryDto
 import kotlinx.coroutines.flow.first
+import java.io.IOException
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -45,17 +46,19 @@ class DashboardRepository @Inject constructor(
                 if (data != null) {
                     Result.success(data)
                 } else {
-                    getFallbackDashboard(businessId)
+                    getFallbackDashboard(businessId, "Sync failed — showing cached data")
                 }
             } else {
-                getFallbackDashboard(businessId)
+                getFallbackDashboard(businessId, "Sync failed — showing cached data")
             }
+        } catch (e: IOException) {
+            getFallbackDashboard(businessId, "Offline mode • showing local cache")
         } catch (e: Exception) {
-            getFallbackDashboard(businessId)
+            getFallbackDashboard(businessId, "Sync failed — showing cached data")
         }
     }
 
-    private suspend fun getFallbackDashboard(businessId: String): Result<DashboardDto> {
+    private suspend fun getFallbackDashboard(businessId: String, alertMsg: String): Result<DashboardDto> {
         return try {
             val sales = saleDao.getSalesForBusiness(businessId)
             val products = productDao.getProductsForBusiness(businessId)
@@ -93,7 +96,7 @@ class DashboardRepository @Inject constructor(
                 bestSellingProducts = emptyList(),
                 slowMovingProducts = emptyList(),
                 recentTransactions = recent,
-                alerts = listOf("Offline mode • showing local cache")
+                alerts = listOf(alertMsg)
             )
             Result.success(fallbackDto)
         } catch (inner: Exception) {

@@ -151,15 +151,14 @@ class PosViewModel @Inject constructor(
         }
     }
 
-    fun parkSale(customerName: String) {
+    fun parkSale() {
         val bId = activeBusiness.value?.id ?: return
         val items = _cartItems.value
         if (items.isEmpty()) return
 
         viewModelScope.launch {
             val saleId = UUID.randomUUID().toString()
-            val label = if (customerName.isNotBlank()) customerName else "Customer"
-            val receiptNum = "HOLD-$label-${System.currentTimeMillis().toString().takeLast(4)}"
+            val receiptNum = "HOLD-${System.currentTimeMillis().toString().takeLast(6)}"
             val nowStr = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
 
             var subtotal = BigDecimal.ZERO
@@ -197,7 +196,7 @@ class PosViewModel @Inject constructor(
                 totalCost = null,
                 grossProfit = null,
                 paymentMethod = "PARKED",
-                notes = "Parked for $label",
+                notes = "Parked Cart",
                 soldAt = nowStr,
                 paidTotal = BigDecimal.ZERO,
                 status = "PARKED"

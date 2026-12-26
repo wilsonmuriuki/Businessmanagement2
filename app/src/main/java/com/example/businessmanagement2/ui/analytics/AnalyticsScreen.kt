@@ -196,40 +196,56 @@ fun AnalyticsScreen(
                     Text("Restock Recommendations", style = MaterialTheme.typography.titleMedium, color = Color.White)
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    recommendations?.recommendations?.forEach { rec ->
-                        val unit = QuantityUnit.fromString(rec.baseUnit)
-                        val formattedStock = BigDecimalFormatting.formatQuantity(rec.currentStock, unit)
-                        val formattedRestock = BigDecimalFormatting.formatQuantity(rec.recommendedRestockQuantity, unit)
+                    val recList = recommendations?.recommendations?.filter { it.urgencyLevel != "HEALTHY" } ?: emptyList()
 
+                    if (recList.isEmpty()) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = charcoalCard),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(rec.productName, style = MaterialTheme.typography.titleSmall, color = Color.White)
-                                    Surface(
-                                        color = when (rec.urgencyLevel) {
-                                            "CRITICAL_NEGATIVE" -> Color.Red.copy(alpha = 0.2f)
-                                            "LOW_OR_SOON" -> Color.Yellow.copy(alpha = 0.2f)
-                                            else -> emeraldAccent.copy(alpha = 0.2f)
-                                        },
-                                        shape = MaterialTheme.shapes.small
-                                    ) {
-                                        Text(rec.urgencyLevel, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            Text(
+                                "All stock levels are healthy. No items need restocking.",
+                                modifier = Modifier.padding(16.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.Gray
+                            )
+                        }
+                    } else {
+                        recList.forEach { rec ->
+                            val unit = QuantityUnit.fromString(rec.baseUnit)
+                            val formattedStock = BigDecimalFormatting.formatQuantity(rec.currentStock, unit)
+                            val formattedRestock = BigDecimalFormatting.formatQuantity(rec.recommendedRestockQuantity, unit)
+
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = charcoalCard),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(rec.productName, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                        Surface(
+                                            color = when (rec.urgencyLevel) {
+                                                "CRITICAL_NEGATIVE" -> Color.Red.copy(alpha = 0.2f)
+                                                "LOW_OR_SOON" -> Color.Yellow.copy(alpha = 0.2f)
+                                                else -> emeraldAccent.copy(alpha = 0.2f)
+                                            },
+                                            shape = MaterialTheme.shapes.small
+                                        ) {
+                                            Text(rec.urgencyLevel, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                                        }
                                     }
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text("Current Stock: $formattedStock", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                Text("Recommended Restock: $formattedRestock", style = MaterialTheme.typography.bodyMedium, color = emeraldAccent)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(rec.reason, style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Button(
-                                    onClick = { onNavigateToReceiveStock(rec.productId) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
-                                ) {
-                                    Text("Receive Stock")
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text("Current Stock: $formattedStock", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                    Text("Recommended Restock: $formattedRestock", style = MaterialTheme.typography.bodyMedium, color = emeraldAccent)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(rec.reason, style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Button(
+                                        onClick = { onNavigateToReceiveStock(rec.productId) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+                                    ) {
+                                        Text("Receive Stock")
+                                    }
                                 }
                             }
                         }

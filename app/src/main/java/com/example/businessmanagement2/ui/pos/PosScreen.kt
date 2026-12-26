@@ -47,9 +47,7 @@ fun PosScreen(
     var showReceiptDialog by remember { mutableStateOf(false) }
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showTenderModal by remember { mutableStateOf(false) }
-    var showHoldDialog by remember { mutableStateOf(false) }
     var showQueueDialog by remember { mutableStateOf(false) }
-    var customerNameInput by remember { mutableStateOf("") }
     var selectedItemForEdit by remember { mutableStateOf<CartItem?>(null) }
 
     val graphiteBg = Color(0xFF0F1115)
@@ -66,8 +64,12 @@ fun PosScreen(
     }
     val remainingBalance = grandTotal.subtract(paidTenderTotal).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)
 
-    LaunchedEffect(paymentMethod, remainingBalance, showTenderModal) {
-        if (paymentMethod == "MPESA" || showTenderModal) {
+    val matchReadyCount = parkedSales.count { sale ->
+        unmatchedTransactions.any { tx -> tx.amount.compareTo(sale.totalAmount) == 0 }
+    }
+
+    LaunchedEffect(paymentMethod, remainingBalance, showTenderModal, parkedSales) {
+        if (paymentMethod == "MPESA" || showTenderModal || parkedSales.isNotEmpty()) {
             viewModel.startPollingUnmatched(remainingBalance)
         } else {
             viewModel.stopPolling()
@@ -84,7 +86,7 @@ fun PosScreen(
         Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
             if (parkedSales.isNotEmpty()) {
                 Surface(
-                    color = Color(0xFF1E222B),
+                    color = if (matchReadyCount > 0) Color(0xFF2E2A14) else Color(0xFF1E222B),
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { showQueueDialog = true }
                 ) {
@@ -94,8 +96,8 @@ fun PosScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = emeraldAccent, modifier = Modifier.size(18.dp))
-                            Text("Queue (${parkedSales.size}) - Tap to Resume Parked Sales", style = MaterialTheme.typography.bodyMedium, color = emeraldAccent)
+                            Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = if (matchReadyCount > 0) Color.Yellow else emeraldAccent, modifier = Modifier.size(18.dp))
+                            Text("Queue (${parkedSales.size})${if (matchReadyCount > 0) " • Match Ready ($matchReadyCount)" else ""} - Tap to Resume", style = MaterialTheme.typography.bodyMedium, color = if (matchReadyCount > 0) Color.Yellow else emeraldAccent)
                         }
                         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray)
                     }
@@ -231,7 +233,7 @@ fun PosScreen(
                                 Text("Current Cart", style = MaterialTheme.typography.titleMedium, color = Color.White)
                                 if (cartItems.isNotEmpty()) {
                                     OutlinedButton(
-                                        onClick = { showHoldDialog = true },
+                                        onClick = { viewModel.parkSale() },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.Yellow)
@@ -383,43 +385,6 @@ fun PosScreen(
             }
         }
 
-        // Hold / Park Sale Dialog
-        if (showHoldDialog) {
-            AlertDialog(
-                onDismissRequest = { showHoldDialog = false },
-                title = { Text("Park Sale (Hold Queue)") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = customerNameInput,
-                            onValueChange = { customerNameInput = it },
-                            label = { Text("Customer Name / Table (e.g. Wafula)") },
-                            singleLine = true,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.parkSale(customerNameInput)
-                            customerNameInput = ""
-                            showHoldDialog = false
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
-                    ) {
-                        Text("Park Sale")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showHoldDialog = false }) {
-                        Text("Cancel")
-                    }
-                }
-            )
-        }
-
         // Queue Dialog
         if (showQueueDialog) {
             AlertDialog(
@@ -431,8 +396,9 @@ fun PosScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(parkedSales) { sale ->
+                            val matchingTx = unmatchedTransactions.firstOrNull { it.amount.compareTo(sale.totalAmount) == 0 }
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF252932)),
+                                colors = CardDefaults.cardColors(containerColor = if (matchingTx != null) Color(0xFF2E2A14) else Color(0xFF252932)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -441,19 +407,35 @@ fun PosScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(sale.receiptNumber, style = MaterialTheme.typography.titleSmall, color = emeraldAccent)
-                                        Text("${sale.notes ?: "Parked sale"} • ${BigDecimalFormatting.formatKes(sale.totalAmount)}", style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                                        Text(sale.receiptNumber, style = MaterialTheme.typography.titleSmall, color = if (matchingTx != null) Color.Yellow else emeraldAccent)
+                                        Text("${BigDecimalFormatting.formatKes(sale.totalAmount)}", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                        if (matchingTx != null) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text("⚡ Match Ready: ${matchingTx.mpesaReceiptNumber} (${matchingTx.senderName ?: "Customer"})", style = MaterialTheme.typography.bodySmall, color = Color.Yellow)
+                                        }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Button(
                                             onClick = {
                                                 viewModel.restoreParkedSale(sale.id)
                                                 showQueueDialog = false
+                                                if (matchingTx != null) {
+                                                    viewModel.setPaymentMethod("MPESA")
+                                                    viewModel.addTender(
+                                                        TenderRequest(
+                                                            tenderType = "MPESA_TILL",
+                                                            amount = matchingTx.amount,
+                                                            mpesaReceiptCode = matchingTx.mpesaReceiptNumber,
+                                                            senderName = matchingTx.senderName,
+                                                            mpesaTimestamp = matchingTx.mpesaTimestamp
+                                                        )
+                                                    )
+                                                }
                                             },
-                                            colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent),
+                                            colors = ButtonDefaults.buttonColors(containerColor = if (matchingTx != null) Color.Yellow else emeraldAccent),
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                         ) {
-                                            Text("Resume", style = MaterialTheme.typography.labelSmall)
+                                            Text("Resume", style = MaterialTheme.typography.labelSmall, color = if (matchingTx != null) Color.Black else Color.White)
                                         }
                                         IconButton(onClick = { viewModel.deleteParkedSale(sale.id) }, modifier = Modifier.size(32.dp)) {
                                             Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red, modifier = Modifier.size(16.dp))

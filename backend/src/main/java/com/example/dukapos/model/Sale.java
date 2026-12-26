@@ -40,6 +40,12 @@ public class Sale {
     @Column(name = "payment_method", nullable = false)
     private String paymentMethod = "CASH";
 
+    @Column(name = "paid_total", nullable = false)
+    private BigDecimal paidTotal = BigDecimal.ZERO;
+
+    @Column(name = "status", nullable = false)
+    private String status = "PAID";
+
     private String notes;
 
     @Column(name = "sold_at", nullable = false)
@@ -53,6 +59,9 @@ public class Sale {
 
     @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SaleItem> items;
+
+    @OneToMany(mappedBy = "sale", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ReceiptTender> tenders;
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
@@ -74,6 +83,10 @@ public class Sale {
     public void setGrossProfit(BigDecimal grossProfit) { this.grossProfit = grossProfit; }
     public String getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public BigDecimal getPaidTotal() { return paidTotal; }
+    public void setPaidTotal(BigDecimal paidTotal) { this.paidTotal = paidTotal; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
     public Instant getSoldAt() { return soldAt; }
@@ -83,4 +96,6 @@ public class Sale {
     public Instant getCreatedAt() { return createdAt; }
     public List<SaleItem> getItems() { return items; }
     public void setItems(List<SaleItem> items) { this.items = items; }
+    public List<ReceiptTender> getTenders() { return tenders; }
+    public void setTenders(List<ReceiptTender> tenders) { this.tenders = tenders; }
 }

@@ -12,6 +12,7 @@ public class BusinessDtos {
         @NotBlank private String location;
         @NotBlank private String contactPhone;
         private String currencyCode = "KES";
+        private String tillNumber;
 
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }
@@ -23,6 +24,8 @@ public class BusinessDtos {
         public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
         public String getCurrencyCode() { return currencyCode; }
         public void setCurrencyCode(String currencyCode) { this.currencyCode = currencyCode; }
+        public String getTillNumber() { return tillNumber; }
+        public void setTillNumber(String tillNumber) { this.tillNumber = tillNumber; }
     }
 
     public static class UpdateBusinessRequest {
@@ -31,6 +34,7 @@ public class BusinessDtos {
         private String location;
         private String contactPhone;
         private String currencyCode;
+        private String tillNumber;
 
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }
@@ -42,6 +46,8 @@ public class BusinessDtos {
         public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
         public String getCurrencyCode() { return currencyCode; }
         public void setCurrencyCode(String currencyCode) { this.currencyCode = currencyCode; }
+        public String getTillNumber() { return tillNumber; }
+        public void setTillNumber(String tillNumber) { this.tillNumber = tillNumber; }
     }
 
     public static class SubscriptionSummary {
@@ -79,16 +85,18 @@ public class BusinessDtos {
         private String location;
         private String contactPhone;
         private String currencyCode;
+        private String tillNumber;
         private String role;
         private SubscriptionSummary subscription;
 
-        public BusinessDetailResponse(UUID id, String name, String businessType, String location, String contactPhone, String currencyCode, String role, SubscriptionSummary subscription) {
+        public BusinessDetailResponse(UUID id, String name, String businessType, String location, String contactPhone, String currencyCode, String tillNumber, String role, SubscriptionSummary subscription) {
             this.id = id;
             this.name = name;
             this.businessType = businessType;
             this.location = location;
             this.contactPhone = contactPhone;
             this.currencyCode = currencyCode;
+            this.tillNumber = tillNumber;
             this.role = role;
             this.subscription = subscription;
         }
@@ -99,6 +107,7 @@ public class BusinessDtos {
         public String getLocation() { return location; }
         public String getContactPhone() { return contactPhone; }
         public String getCurrencyCode() { return currencyCode; }
+        public String getTillNumber() { return tillNumber; }
         public String getRole() { return role; }
         public SubscriptionSummary getSubscription() { return subscription; }
     }

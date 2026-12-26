@@ -54,4 +54,16 @@ public class SalesController {
         SaleResponse response = posCheckoutService.getSaleById(businessId, saleId, userId);
         return ResponseEntity.ok(ApiResponse.success("Sale fetched successfully", response));
     }
+
+    @PostMapping("/{saleId}/tenders")
+    public ResponseEntity<ApiResponse<SaleResponse>> addTenderToSale(
+            Authentication authentication,
+            @PathVariable UUID businessId,
+            @PathVariable UUID saleId,
+            @Valid @RequestBody TenderRequest tenderRequest
+    ) {
+        UUID userId = UUID.fromString((String) authentication.getPrincipal());
+        SaleResponse response = posCheckoutService.addTenderToSale(businessId, saleId, userId, tenderRequest);
+        return ResponseEntity.ok(ApiResponse.success("Tender added successfully", response));
+    }
 }

@@ -43,6 +43,7 @@ public class BusinessService {
         business.setLocation(request.getLocation());
         business.setContactPhone(request.getContactPhone());
         business.setCurrencyCode(request.getCurrencyCode() != null ? request.getCurrencyCode() : "KES");
+        if (request.getTillNumber() != null) business.setTillNumber(request.getTillNumber());
         business.setCreatedByUserId(userId);
         businessRepository.save(business);
 
@@ -81,6 +82,7 @@ public class BusinessService {
                 business.getLocation(),
                 business.getContactPhone(),
                 business.getCurrencyCode(),
+                business.getTillNumber(),
                 "OWNER",
                 subSummary
         );
@@ -96,7 +98,7 @@ public class BusinessService {
             ) : null;
 
             return new BusinessDetailResponse(
-                    b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), m.getRole(), subSummary
+                    b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), m.getRole(), subSummary
             );
         }).collect(Collectors.toList());
     }
@@ -110,7 +112,7 @@ public class BusinessService {
         ) : null;
 
         return new BusinessDetailResponse(
-                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), membership.getRole(), subSummary
+                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), membership.getRole(), subSummary
         );
     }
 
@@ -124,6 +126,7 @@ public class BusinessService {
         if (request.getLocation() != null) b.setLocation(request.getLocation());
         if (request.getContactPhone() != null) b.setContactPhone(request.getContactPhone());
         if (request.getCurrencyCode() != null) b.setCurrencyCode(request.getCurrencyCode());
+        if (request.getTillNumber() != null) b.setTillNumber(request.getTillNumber());
         b.setUpdatedAt(Instant.now());
         businessRepository.save(b);
 
@@ -133,7 +136,7 @@ public class BusinessService {
         ) : null;
 
         return new BusinessDetailResponse(
-                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), membership.getRole(), subSummary
+                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), membership.getRole(), subSummary
         );
     }
 }

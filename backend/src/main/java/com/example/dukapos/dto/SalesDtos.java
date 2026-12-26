@@ -27,12 +27,69 @@ public class SalesDtos {
         public void setLineDiscount(BigDecimal lineDiscount) { this.lineDiscount = lineDiscount; }
     }
 
+    public static class TenderRequest {
+        private String tenderType = "CASH";
+        @NotNull @PositiveOrZero private BigDecimal amount;
+        private String mpesaReceiptCode;
+        private String senderName;
+        private Instant mpesaTimestamp;
+
+        public String getTenderType() { return tenderType; }
+        public void setTenderType(String tenderType) { this.tenderType = tenderType; }
+        public BigDecimal getAmount() { return amount; }
+        public void setAmount(BigDecimal amount) { this.amount = amount; }
+        public String getMpesaReceiptCode() { return mpesaReceiptCode; }
+        public void setMpesaReceiptCode(String mpesaReceiptCode) { this.mpesaReceiptCode = mpesaReceiptCode; }
+        public String getSenderName() { return senderName; }
+        public void setSenderName(String senderName) { this.senderName = senderName; }
+        public Instant getMpesaTimestamp() { return mpesaTimestamp; }
+        public void setMpesaTimestamp(Instant mpesaTimestamp) { this.mpesaTimestamp = mpesaTimestamp; }
+    }
+
+    public static class TenderResponse {
+        private UUID id;
+        private UUID saleId;
+        private UUID businessId;
+        private String tenderType;
+        private BigDecimal amount;
+        private String mpesaReceiptCode;
+        private String senderName;
+        private Instant mpesaTimestamp;
+        private Instant createdAt;
+
+        public TenderResponse(UUID id, UUID saleId, UUID businessId, String tenderType, BigDecimal amount, String mpesaReceiptCode, String senderName, Instant mpesaTimestamp, Instant createdAt) {
+            this.id = id;
+            this.saleId = saleId;
+            this.businessId = businessId;
+            this.tenderType = tenderType;
+            this.amount = amount;
+            this.mpesaReceiptCode = mpesaReceiptCode;
+            this.senderName = senderName;
+            this.mpesaTimestamp = mpesaTimestamp;
+            this.createdAt = createdAt;
+        }
+
+        public UUID getId() { return id; }
+        public UUID getSaleId() { return saleId; }
+        public UUID getBusinessId() { return businessId; }
+        public String getTenderType() { return tenderType; }
+        public BigDecimal getAmount() { return amount; }
+        public String getMpesaReceiptCode() { return mpesaReceiptCode; }
+        public String getSenderName() { return senderName; }
+        public Instant getMpesaTimestamp() { return mpesaTimestamp; }
+        public Instant getCreatedAt() { return createdAt; }
+    }
+
     public static class CompleteSaleRequest {
         @NotEmpty private List<SaleItemRequest> items;
         @PositiveOrZero private BigDecimal discountAmount = BigDecimal.ZERO;
         private String paymentMethod = "CASH";
         private String notes;
         private UUID clientOperationId;
+        private List<TenderRequest> tenders;
+        private String mpesaReceiptCode;
+        private String senderName;
+        private Instant mpesaTimestamp;
 
         public List<SaleItemRequest> getItems() { return items; }
         public void setItems(List<SaleItemRequest> items) { this.items = items; }
@@ -44,6 +101,14 @@ public class SalesDtos {
         public void setNotes(String notes) { this.notes = notes; }
         public UUID getClientOperationId() { return clientOperationId; }
         public void setClientOperationId(UUID clientOperationId) { this.clientOperationId = clientOperationId; }
+        public List<TenderRequest> getTenders() { return tenders; }
+        public void setTenders(List<TenderRequest> tenders) { this.tenders = tenders; }
+        public String getMpesaReceiptCode() { return mpesaReceiptCode; }
+        public void setMpesaReceiptCode(String mpesaReceiptCode) { this.mpesaReceiptCode = mpesaReceiptCode; }
+        public String getSenderName() { return senderName; }
+        public void setSenderName(String senderName) { this.senderName = senderName; }
+        public Instant getMpesaTimestamp() { return mpesaTimestamp; }
+        public void setMpesaTimestamp(Instant mpesaTimestamp) { this.mpesaTimestamp = mpesaTimestamp; }
     }
 
     public static class SaleItemResponse {
@@ -103,12 +168,15 @@ public class SalesDtos {
         private BigDecimal totalCost; // null for employee
         private BigDecimal grossProfit; // null for employee
         private String paymentMethod;
+        private BigDecimal paidTotal;
+        private String status;
         private String notes;
         private Instant soldAt;
         private List<SaleItemResponse> items;
+        private List<TenderResponse> tenders;
         private List<String> lowOrNegativeStockWarnings;
 
-        public SaleResponse(UUID id, UUID businessId, String receiptNumber, UUID recordedByUserId, BigDecimal subtotalAmount, BigDecimal discountAmount, BigDecimal totalAmount, BigDecimal totalCost, BigDecimal grossProfit, String paymentMethod, String notes, Instant soldAt, List<SaleItemResponse> items, List<String> lowOrNegativeStockWarnings) {
+        public SaleResponse(UUID id, UUID businessId, String receiptNumber, UUID recordedByUserId, BigDecimal subtotalAmount, BigDecimal discountAmount, BigDecimal totalAmount, BigDecimal totalCost, BigDecimal grossProfit, String paymentMethod, BigDecimal paidTotal, String status, String notes, Instant soldAt, List<SaleItemResponse> items, List<TenderResponse> tenders, List<String> lowOrNegativeStockWarnings) {
             this.id = id;
             this.businessId = businessId;
             this.receiptNumber = receiptNumber;
@@ -119,9 +187,12 @@ public class SalesDtos {
             this.totalCost = totalCost;
             this.grossProfit = grossProfit;
             this.paymentMethod = paymentMethod;
+            this.paidTotal = paidTotal;
+            this.status = status;
             this.notes = notes;
             this.soldAt = soldAt;
             this.items = items;
+            this.tenders = tenders;
             this.lowOrNegativeStockWarnings = lowOrNegativeStockWarnings;
         }
 
@@ -135,9 +206,12 @@ public class SalesDtos {
         public BigDecimal getTotalCost() { return totalCost; }
         public BigDecimal getGrossProfit() { return grossProfit; }
         public String getPaymentMethod() { return paymentMethod; }
+        public BigDecimal getPaidTotal() { return paidTotal; }
+        public String getStatus() { return status; }
         public String getNotes() { return notes; }
         public Instant getSoldAt() { return soldAt; }
         public List<SaleItemResponse> getItems() { return items; }
+        public List<TenderResponse> getTenders() { return tenders; }
         public List<String> getLowOrNegativeStockWarnings() { return lowOrNegativeStockWarnings; }
     }
 }

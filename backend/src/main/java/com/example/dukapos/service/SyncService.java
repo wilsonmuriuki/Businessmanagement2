@@ -3,6 +3,7 @@ package com.example.dukapos.service;
 import com.example.dukapos.dto.InventoryDtos.CreateMovementRequest;
 import com.example.dukapos.dto.InventoryDtos.StockMovementResponse;
 import com.example.dukapos.dto.ProductDtos.ProductResponse;
+import com.example.dukapos.dto.SalesDtos;
 import com.example.dukapos.dto.SalesDtos.CompleteSaleRequest;
 import com.example.dukapos.dto.SalesDtos.SaleResponse;
 import com.example.dukapos.dto.SyncDtos.*;
@@ -133,16 +134,21 @@ public class SyncService {
                 .collect(Collectors.toList());
 
         List<SaleResponse> saleResponses = sales.stream().map(s -> {
-            List<com.example.dukapos.dto.SalesDtos.SaleItemResponse> itemRes = s.getItems().stream().map(i -> new com.example.dukapos.dto.SalesDtos.SaleItemResponse(
+            List<SalesDtos.SaleItemResponse> itemRes = s.getItems().stream().map(i -> new SalesDtos.SaleItemResponse(
                     i.getId(), i.getProductId(), i.getProductNameSnapshot(), i.getBaseUnitSnapshot(), i.getInputQuantity(), i.getInputUnit(),
                     i.getBaseQuantity(), i.getUnitSellingPrice(), isOwner ? i.getUnitPurchaseCost() : null, i.getLineDiscount(), i.getLineTotal(),
                     isOwner ? i.getLineCost() : null, isOwner ? i.getLineProfit() : null
             )).collect(Collectors.toList());
 
+            List<SalesDtos.TenderResponse> tenderRes = s.getTenders() != null ? s.getTenders().stream().map(t -> new SalesDtos.TenderResponse(
+                    t.getId(), t.getSale() != null ? t.getSale().getId() : s.getId(), t.getBusinessId(), t.getTenderType(), t.getAmount(), t.getMpesaReceiptCode(), t.getSenderName(), t.getMpesaTimestamp(), t.getCreatedAt()
+            )).collect(Collectors.toList()) : Collections.emptyList();
+
             return new SaleResponse(
                     s.getId(), s.getBusinessId(), s.getReceiptNumber(), s.getRecordedByUserId(), s.getSubtotalAmount(), s.getDiscountAmount(),
-                    s.getTotalAmount(), isOwner ? s.getTotalCost() : null, isOwner ? s.getGrossProfit() : null, s.getPaymentMethod(), s.getNotes(),
-                    s.getSoldAt(), itemRes, Collections.emptyList()
+                    s.getTotalAmount(), isOwner ? s.getTotalCost() : null, isOwner ? s.getGrossProfit() : null, s.getPaymentMethod(),
+                    s.getPaidTotal() != null ? s.getPaidTotal() : s.getTotalAmount(), s.getStatus() != null ? s.getStatus() : "PAID",
+                    s.getNotes(), s.getSoldAt(), itemRes, tenderRes, Collections.emptyList()
             );
         }).collect(Collectors.toList());
 

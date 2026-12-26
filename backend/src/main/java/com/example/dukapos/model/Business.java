@@ -26,6 +26,9 @@ public class Business {
     @Column(name = "currency_code", nullable = false)
     private String currencyCode = "KES";
 
+    @Column(name = "till_number")
+    private String tillNumber;
+
     @Column(name = "created_by_user_id", nullable = false)
     private UUID createdByUserId;
 
@@ -50,6 +53,8 @@ public class Business {
     public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
     public String getCurrencyCode() { return currencyCode; }
     public void setCurrencyCode(String currencyCode) { this.currencyCode = currencyCode; }
+    public String getTillNumber() { return tillNumber; }
+    public void setTillNumber(String tillNumber) { this.tillNumber = tillNumber; }
     public UUID getCreatedByUserId() { return createdByUserId; }
     public void setCreatedByUserId(UUID createdByUserId) { this.createdByUserId = createdByUserId; }
     public boolean isBillingExempt() { return billingExempt; }

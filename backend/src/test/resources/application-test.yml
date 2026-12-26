@@ -28,3 +28,7 @@ app:
 mpesa:
   daraja:
     callback-base-url: https://api.dukapos.example.com
+
+c2b:
+  webhook-secret: dev-only-c2b-webhook-secret-1234567890
+  admin-key: dev-only-admin-key-1234567890

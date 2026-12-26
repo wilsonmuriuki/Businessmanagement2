@@ -19,6 +19,11 @@ data class UpdateBusinessRequest(
     val currencyCode: String? = null
 )
 
+data class MpesaSettingsRequest(
+    val mpesaStoreNumber: String,
+    val mpesaTillNumber: String
+)
+
 data class SubscriptionSummaryDto(
     val id: String,
     val planCode: String,
@@ -37,6 +42,9 @@ data class BusinessDto(
     val contactPhone: String,
     val currencyCode: String,
     val tillNumber: String? = null,
+    val mpesaStoreNumber: String? = null,
+    val mpesaTillNumber: String? = null,
+    val mpesaC2bStatus: String = "NOT_CONFIGURED",
     val role: String,
     val subscription: SubscriptionSummaryDto?
 )
@@ -53,4 +61,7 @@ interface BusinessApiService {
 
     @PATCH("api/v1/businesses/{businessId}")
     suspend fun updateBusiness(@Path("businessId") businessId: String, @Body request: UpdateBusinessRequest): Response<ApiResponse<BusinessDto>>
+
+    @PUT("api/v1/businesses/{businessId}/mpesa-settings")
+    suspend fun updateMpesaSettings(@Path("businessId") businessId: String, @Body request: MpesaSettingsRequest): Response<ApiResponse<BusinessDto>>
 }

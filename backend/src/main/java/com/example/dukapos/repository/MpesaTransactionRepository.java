@@ -22,6 +22,6 @@ public interface MpesaTransactionRepository extends JpaRepository<MpesaTransacti
             UUID businessId, String status, BigDecimal amount, Instant after);
 
     @Modifying
-    @Query("UPDATE MpesaTransaction m SET m.status = 'MATCHED', m.matchedReceiptId = :saleId WHERE m.mpesaReceiptNumber = :code AND m.status = 'UNMATCHED'")
-    int claimTransactionByCodeAtomically(@Param("code") String code, @Param("saleId") UUID saleId);
+    @Query("UPDATE MpesaTransaction m SET m.status = 'MATCHED', m.matchedReceiptId = :saleId WHERE m.mpesaReceiptNumber = :code AND m.status = 'UNMATCHED' AND m.businessId = :businessId")
+    int claimTransactionByCodeAtomically(@Param("code") String code, @Param("saleId") UUID saleId, @Param("businessId") UUID businessId);
 }

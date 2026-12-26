@@ -18,7 +18,8 @@ fun MoreScreen(
     onNavigateToOnboarding: () -> Unit,
     onNavigateToTeamManagement: () -> Unit,
     onNavigateToAcceptInvitation: () -> Unit,
-    onNavigateToSubscription: () -> Unit
+    onNavigateToSubscription: () -> Unit,
+    onNavigateToMpesaSetup: () -> Unit
 ) {
     var unsyncedCount by remember { mutableStateOf(0) }
     var showLogoutWarningDialog by remember { mutableStateOf(false) }
@@ -40,6 +41,14 @@ fun MoreScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Shop Profile & Switcher")
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = onNavigateToMpesaSetup,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("M-Pesa Setup (Store vs Till)")
             }
             Spacer(modifier = Modifier.height(16.dp))
 

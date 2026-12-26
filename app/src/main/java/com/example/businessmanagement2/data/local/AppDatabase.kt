@@ -20,7 +20,7 @@ import com.example.businessmanagement2.data.local.entity.SyncQueueEntity
 import com.example.businessmanagement2.data.local.entity.SyncStateEntity
 import com.example.businessmanagement2.data.local.entity.UserEntity
 
-@Database(entities = [SyncMetaEntity::class, UserEntity::class, BusinessEntity::class, ProductEntity::class, StockMovementEntity::class, SaleEntity::class, SaleItemEntity::class, ReceiptTenderEntity::class, SyncQueueEntity::class, SyncStateEntity::class], version = 8, exportSchema = false)
+@Database(entities = [SyncMetaEntity::class, UserEntity::class, BusinessEntity::class, ProductEntity::class, StockMovementEntity::class, SaleEntity::class, SaleItemEntity::class, ReceiptTenderEntity::class, SyncQueueEntity::class, SyncStateEntity::class], version = 9, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun userDao(): UserDao

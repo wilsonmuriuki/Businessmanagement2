@@ -29,6 +29,15 @@ public class Business {
     @Column(name = "till_number")
     private String tillNumber;
 
+    @Column(name = "mpesa_store_number", unique = true)
+    private String mpesaStoreNumber;
+
+    @Column(name = "mpesa_till_number")
+    private String mpesaTillNumber;
+
+    @Column(name = "mpesa_c2b_status", nullable = false)
+    private String mpesaC2bStatus = "NOT_CONFIGURED";
+
     @Column(name = "created_by_user_id", nullable = false)
     private UUID createdByUserId;
 
@@ -55,6 +64,12 @@ public class Business {
     public void setCurrencyCode(String currencyCode) { this.currencyCode = currencyCode; }
     public String getTillNumber() { return tillNumber; }
     public void setTillNumber(String tillNumber) { this.tillNumber = tillNumber; }
+    public String getMpesaStoreNumber() { return mpesaStoreNumber; }
+    public void setMpesaStoreNumber(String mpesaStoreNumber) { this.mpesaStoreNumber = mpesaStoreNumber; }
+    public String getMpesaTillNumber() { return mpesaTillNumber; }
+    public void setMpesaTillNumber(String mpesaTillNumber) { this.mpesaTillNumber = mpesaTillNumber; }
+    public String getMpesaC2bStatus() { return mpesaC2bStatus; }
+    public void setMpesaC2bStatus(String mpesaC2bStatus) { this.mpesaC2bStatus = mpesaC2bStatus; }
     public UUID getCreatedByUserId() { return createdByUserId; }
     public void setCreatedByUserId(UUID createdByUserId) { this.createdByUserId = createdByUserId; }
     public boolean isBillingExempt() { return billingExempt; }

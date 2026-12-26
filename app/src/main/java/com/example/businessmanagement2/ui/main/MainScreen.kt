@@ -21,6 +21,7 @@ import com.example.businessmanagement2.ui.business.BusinessOnboardingScreen
 import com.example.businessmanagement2.ui.business.BusinessProfileSwitcherScreen
 import com.example.businessmanagement2.ui.business.BusinessViewModel
 import com.example.businessmanagement2.ui.business.BusinessWorkspaceState
+import com.example.businessmanagement2.ui.business.MpesaSetupScreen
 import com.example.businessmanagement2.ui.common.RuvoAnimatedIntro
 import com.example.businessmanagement2.ui.dashboard.DashboardScreen
 import com.example.businessmanagement2.ui.employee.AcceptInvitationScreen
@@ -168,13 +169,20 @@ fun AuthenticatedAppScaffold(
                     onNavigateToOnboarding = { navController.navigate("business_onboarding") },
                     onNavigateToTeamManagement = { navController.navigate("team_management") },
                     onNavigateToAcceptInvitation = { navController.navigate("accept_invitation") },
-                    onNavigateToSubscription = { navController.navigate("subscription") }
+                    onNavigateToSubscription = { navController.navigate("subscription") },
+                    onNavigateToMpesaSetup = { navController.navigate("mpesa_setup") }
                 )
             }
             composable("business_profile") {
                 BusinessProfileSwitcherScreen(
                     businessViewModel = businessViewModel,
                     onNavigateToOnboarding = { navController.navigate("business_onboarding") },
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+            composable("mpesa_setup") {
+                MpesaSetupScreen(
+                    viewModel = businessViewModel,
                     onNavigateBack = { navController.popBackStack() }
                 )
             }

@@ -38,7 +38,7 @@ public class AccessMappingEnforcementTest {
                                 path.contains("/dashboard") ||
                                 path.equals("/api/v1/businesses/{businessId}");
 
-                        assertTrue(isAllowedWithoutSubscription || path.contains("/sales") || path.contains("/products") || path.contains("/inventory") || path.contains("/analytics") || path.contains("/employees") || path.contains("/sync") || path.contains("/members") || path.contains("/invitations"),
+                        assertTrue(isAllowedWithoutSubscription || path.contains("/sales") || path.contains("/products") || path.contains("/inventory") || path.contains("/analytics") || path.contains("/employees") || path.contains("/sync") || path.contains("/members") || path.contains("/invitations") || path.contains("/mpesa-settings") || path.contains("/mpesa/transactions"),
                                 "Endpoint " + path + " must be explicitly classified and guarded");
                     }
                 }

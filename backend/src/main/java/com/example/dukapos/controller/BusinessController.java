@@ -60,4 +60,15 @@ public class BusinessController {
         BusinessDetailResponse response = businessService.updateBusiness(businessId, userId, request);
         return ResponseEntity.ok(ApiResponse.success("Business updated successfully", response));
     }
+
+    @PutMapping("/{businessId}/mpesa-settings")
+    public ResponseEntity<ApiResponse<BusinessDetailResponse>> updateMpesaSettings(
+            Authentication authentication,
+            @PathVariable UUID businessId,
+            @Valid @RequestBody MpesaSettingsRequest request
+    ) {
+        UUID userId = UUID.fromString((String) authentication.getPrincipal());
+        BusinessDetailResponse response = businessService.updateMpesaSettings(businessId, userId, request);
+        return ResponseEntity.ok(ApiResponse.success("M-Pesa settings updated successfully", response));
+    }
 }

@@ -17,5 +17,8 @@ data class BusinessEntity(
     val monthlyAmount: String,
     val trialEndsAt: String?,
     val isActiveBusiness: Boolean,
-    val tillNumber: String? = null
+    val tillNumber: String? = null,
+    val mpesaStoreNumber: String? = null,
+    val mpesaTillNumber: String? = null,
+    val mpesaC2bStatus: String = "NOT_CONFIGURED"
 )

@@ -8,10 +8,12 @@ spring:
     password: ${DB_PASSWORD:Future2024@?}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
   flyway:
-    enabled: false
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
 
 app:
   jwt:
@@ -29,3 +31,13 @@ mpesa:
     shortcode: ${MPESA_SHORTCODE:174379}
     passkey: ${MPESA_PASSKEY:bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919}
     callback-base-url: ${MPESA_CALLBACK_BASE_URL:https://api.dukapos.example.com}
+
+c2b:
+  webhook-secret: ${C2B_WEBHOOK_SECRET:dev-only-c2b-webhook-secret-1234567890}
+  admin-key: ${C2B_ADMIN_KEY:dev-only-admin-key-1234567890}
+  daraja-base-url: ${C2B_DARAJA_BASE_URL:https://sandbox.safaricom.co.ke}
+  public-base-url: ${C2B_PUBLIC_BASE_URL:https://api.dukapos.example.com}
+  consumer-key: ${C2B_CONSUMER_KEY:dummy-key}
+  consumer-secret: ${C2B_CONSUMER_SECRET:dummy-secret}
+  shortcode: ${C2B_SHORTCODE:174379}
+  passkey: ${C2B_PASSKEY:bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919}

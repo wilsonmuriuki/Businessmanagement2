@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public interface ReceiptTenderRepository extends JpaRepository<ReceiptTender, UUID> {
     List<ReceiptTender> findBySaleId(UUID saleId);
+    boolean existsByBusinessIdAndMpesaReceiptCode(UUID businessId, String mpesaReceiptCode);
     Optional<ReceiptTender> findByMpesaReceiptCode(String mpesaReceiptCode);
     boolean existsByMpesaReceiptCode(String mpesaReceiptCode);
 }

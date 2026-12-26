@@ -14,11 +14,13 @@ spring:
     password: ${DB_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
     show-sql: false
   flyway:
-    enabled: false
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
 
 app:
   public-base-url: ${APP_PUBLIC_BASE_URL:https://businessmanagement2-production.up.railway.app}
@@ -46,6 +48,16 @@ mpesa:
     shortcode: ${MPESA_SHORTCODE}
     passkey: ${MPESA_PASSKEY}
     callback-base-url: ${MPESA_CALLBACK_BASE_URL}
+
+c2b:
+  webhook-secret: ${C2B_WEBHOOK_SECRET}
+  admin-key: ${C2B_ADMIN_KEY}
+  daraja-base-url: ${C2B_DARAJA_BASE_URL}
+  public-base-url: ${C2B_PUBLIC_BASE_URL}
+  consumer-key: ${C2B_CONSUMER_KEY}
+  consumer-secret: ${C2B_CONSUMER_SECRET}
+  shortcode: ${C2B_SHORTCODE}
+  passkey: ${C2B_PASSKEY}
 
 springdoc:
   api-docs:

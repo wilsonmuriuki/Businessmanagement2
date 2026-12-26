@@ -42,6 +42,14 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE businesses ADD COLUMN mpesaStoreNumber TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE businesses ADD COLUMN mpesaTillNumber TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE businesses ADD COLUMN mpesaC2bStatus TEXT NOT NULL DEFAULT 'NOT_CONFIGURED'")
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -54,7 +62,7 @@ object DatabaseModule {
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
         )
-            .addMigrations(MIGRATION_7_8)
+            .addMigrations(MIGRATION_7_8, MIGRATION_8_9)
             .build()
     }
 

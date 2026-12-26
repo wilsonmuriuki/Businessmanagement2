@@ -5,6 +5,7 @@ import com.example.businessmanagement2.data.local.dao.BusinessDao
 import com.example.businessmanagement2.data.local.entity.BusinessEntity
 import com.example.businessmanagement2.data.remote.BusinessApiService
 import com.example.businessmanagement2.data.remote.CreateBusinessRequest
+import com.example.businessmanagement2.data.remote.MpesaSettingsRequest
 import com.example.businessmanagement2.data.remote.UpdateBusinessRequest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -45,7 +46,10 @@ class BusinessRepository @Inject constructor(
                         monthlyAmount = dto.subscription?.monthlyAmount ?: "300.00",
                         trialEndsAt = dto.subscription?.trialEndsAt,
                         isActiveBusiness = isSelected,
-                        tillNumber = dto.tillNumber
+                        tillNumber = dto.tillNumber,
+                        mpesaStoreNumber = dto.mpesaStoreNumber,
+                        mpesaTillNumber = dto.mpesaTillNumber,
+                        mpesaC2bStatus = dto.mpesaC2bStatus
                     )
                 }
 
@@ -91,7 +95,10 @@ class BusinessRepository @Inject constructor(
                     monthlyAmount = dto.subscription?.monthlyAmount ?: "300.00",
                     trialEndsAt = dto.subscription?.trialEndsAt,
                     isActiveBusiness = true,
-                    tillNumber = dto.tillNumber
+                    tillNumber = dto.tillNumber,
+                    mpesaStoreNumber = dto.mpesaStoreNumber,
+                    mpesaTillNumber = dto.mpesaTillNumber,
+                    mpesaC2bStatus = dto.mpesaC2bStatus
                 )
                 businessDao.clearActiveBusinesses()
                 businessDao.insertBusiness(entity)
@@ -132,12 +139,53 @@ class BusinessRepository @Inject constructor(
                     monthlyAmount = dto.subscription?.monthlyAmount ?: existing?.monthlyAmount ?: "300.00",
                     trialEndsAt = dto.subscription?.trialEndsAt ?: existing?.trialEndsAt,
                     isActiveBusiness = existing?.isActiveBusiness ?: true,
-                    tillNumber = dto.tillNumber ?: existing?.tillNumber
+                    tillNumber = dto.tillNumber ?: existing?.tillNumber,
+                    mpesaStoreNumber = dto.mpesaStoreNumber ?: existing?.mpesaStoreNumber,
+                    mpesaTillNumber = dto.mpesaTillNumber ?: existing?.mpesaTillNumber,
+                    mpesaC2bStatus = dto.mpesaC2bStatus ?: existing?.mpesaC2bStatus ?: "NOT_CONFIGURED"
                 )
                 businessDao.insertBusiness(entity)
                 Result.success(entity)
             } else {
                 Result.failure(Exception(response.body()?.message ?: "Failed to update business"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateMpesaSettings(
+        businessId: String,
+        storeNumber: String,
+        tillNumber: String
+    ): Result<BusinessEntity> {
+        return try {
+            val request = MpesaSettingsRequest(storeNumber, tillNumber)
+            val response = businessApiService.updateMpesaSettings(businessId, request)
+            if (response.isSuccessful && response.body()?.success == true) {
+                val dto = response.body()?.data ?: throw Exception("Invalid response")
+                val existing = businessDao.getBusinessById(businessId)
+                val entity = BusinessEntity(
+                    id = dto.id,
+                    name = dto.name,
+                    businessType = dto.businessType,
+                    location = dto.location,
+                    contactPhone = dto.contactPhone,
+                    currencyCode = dto.currencyCode,
+                    role = dto.role,
+                    subscriptionStatus = dto.subscription?.status ?: existing?.subscriptionStatus ?: "TRIALING",
+                    monthlyAmount = dto.subscription?.monthlyAmount ?: existing?.monthlyAmount ?: "300.00",
+                    trialEndsAt = dto.subscription?.trialEndsAt ?: existing?.trialEndsAt,
+                    isActiveBusiness = existing?.isActiveBusiness ?: true,
+                    tillNumber = dto.tillNumber ?: existing?.tillNumber,
+                    mpesaStoreNumber = dto.mpesaStoreNumber,
+                    mpesaTillNumber = dto.mpesaTillNumber,
+                    mpesaC2bStatus = dto.mpesaC2bStatus
+                )
+                businessDao.insertBusiness(entity)
+                Result.success(entity)
+            } else {
+                Result.failure(Exception(response.body()?.message ?: "Failed to update M-Pesa settings"))
             }
         } catch (e: Exception) {
             Result.failure(e)

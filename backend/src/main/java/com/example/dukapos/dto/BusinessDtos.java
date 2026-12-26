@@ -1,6 +1,7 @@
 package com.example.dukapos.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -50,6 +51,21 @@ public class BusinessDtos {
         public void setTillNumber(String tillNumber) { this.tillNumber = tillNumber; }
     }
 
+    public static class MpesaSettingsRequest {
+        @NotBlank
+        @Pattern(regexp = "^\\d{5,10}$", message = "Store number must be digits only, 5 to 10 characters")
+        private String mpesaStoreNumber;
+
+        @NotBlank
+        @Pattern(regexp = "^\\d{5,10}$", message = "Till number must be digits only, 5 to 10 characters")
+        private String mpesaTillNumber;
+
+        public String getMpesaStoreNumber() { return mpesaStoreNumber; }
+        public void setMpesaStoreNumber(String mpesaStoreNumber) { this.mpesaStoreNumber = mpesaStoreNumber; }
+        public String getMpesaTillNumber() { return mpesaTillNumber; }
+        public void setMpesaTillNumber(String mpesaTillNumber) { this.mpesaTillNumber = mpesaTillNumber; }
+    }
+
     public static class SubscriptionSummary {
         private UUID id;
         private String planCode;
@@ -86,10 +102,13 @@ public class BusinessDtos {
         private String contactPhone;
         private String currencyCode;
         private String tillNumber;
+        private String mpesaStoreNumber;
+        private String mpesaTillNumber;
+        private String mpesaC2bStatus;
         private String role;
         private SubscriptionSummary subscription;
 
-        public BusinessDetailResponse(UUID id, String name, String businessType, String location, String contactPhone, String currencyCode, String tillNumber, String role, SubscriptionSummary subscription) {
+        public BusinessDetailResponse(UUID id, String name, String businessType, String location, String contactPhone, String currencyCode, String tillNumber, String mpesaStoreNumber, String mpesaTillNumber, String mpesaC2bStatus, String role, SubscriptionSummary subscription) {
             this.id = id;
             this.name = name;
             this.businessType = businessType;
@@ -97,6 +116,9 @@ public class BusinessDtos {
             this.contactPhone = contactPhone;
             this.currencyCode = currencyCode;
             this.tillNumber = tillNumber;
+            this.mpesaStoreNumber = mpesaStoreNumber;
+            this.mpesaTillNumber = mpesaTillNumber;
+            this.mpesaC2bStatus = mpesaC2bStatus;
             this.role = role;
             this.subscription = subscription;
         }
@@ -108,6 +130,9 @@ public class BusinessDtos {
         public String getContactPhone() { return contactPhone; }
         public String getCurrencyCode() { return currencyCode; }
         public String getTillNumber() { return tillNumber; }
+        public String getMpesaStoreNumber() { return mpesaStoreNumber; }
+        public String getMpesaTillNumber() { return mpesaTillNumber; }
+        public String getMpesaC2bStatus() { return mpesaC2bStatus; }
         public String getRole() { return role; }
         public SubscriptionSummary getSubscription() { return subscription; }
     }

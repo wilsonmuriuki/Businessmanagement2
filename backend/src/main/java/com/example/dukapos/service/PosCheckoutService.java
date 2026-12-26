@@ -111,23 +111,18 @@ public class PosCheckoutService {
     protected ReceiptTender processTender(UUID businessId, Sale sale, TenderRequest tReq) {
         if (tReq.getMpesaReceiptCode() != null && !tReq.getMpesaReceiptCode().isBlank()) {
             String code = tReq.getMpesaReceiptCode().trim().toUpperCase();
-            if (receiptTenderRepository.existsByMpesaReceiptCode(code)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "This M-Pesa code (" + code + ") is already matched to another receipt.");
+            if (receiptTenderRepository.existsByBusinessIdAndMpesaReceiptCode(businessId, code)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This M-Pesa code is already on a receipt.");
             }
-            Optional<MpesaTransaction> mpesaTxOpt = mpesaTransactionRepository.findByMpesaReceiptNumber(code);
-            if (mpesaTxOpt.isPresent()) {
-                MpesaTransaction tx = mpesaTxOpt.get();
-                if ("MATCHED".equalsIgnoreCase(tx.getStatus())) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "This M-Pesa code (" + code + ") is already matched to Receipt #" + tx.getMatchedReceiptId());
+            // No record yet means a manual code: keep it on the tender only.
+            mpesaTransactionRepository.findByMpesaReceiptNumber(code).ifPresent(tx -> {
+                if (!businessId.equals(tx.getBusinessId())) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This payment is not assigned to your shop.");
                 }
-            }
-            int rowsUpdated = mpesaTransactionRepository.claimTransactionByCodeAtomically(code, sale.getId());
-            if (rowsUpdated == 0) {
-                Optional<MpesaTransaction> checkTx = mpesaTransactionRepository.findByMpesaReceiptNumber(code);
-                if (checkTx.isPresent() && "MATCHED".equalsIgnoreCase(checkTx.get().getStatus())) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "This M-Pesa code (" + code + ") is already matched to Receipt #" + checkTx.get().getMatchedReceiptId());
+                if (mpesaTransactionRepository.claimTransactionByCodeAtomically(code, sale.getId(), businessId) == 0) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "This M-Pesa code is already matched.");
                 }
-            }
+            });
         }
         ReceiptTender tender = new ReceiptTender();
         tender.setId(UUID.randomUUID());

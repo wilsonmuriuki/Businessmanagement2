@@ -122,6 +122,21 @@ class BusinessViewModel @Inject constructor(
         }
     }
 
+    fun updateMpesaSettings(businessId: String, storeNumber: String, tillNumber: String) {
+        viewModelScope.launch {
+            _updateState.value = BusinessUpdateState.Loading
+            val result = businessRepository.updateMpesaSettings(businessId, storeNumber, tillNumber)
+            if (result.isSuccess) {
+                _updateState.value = BusinessUpdateState.Success
+                _events.send(BusinessEvent.ShowToast("M-Pesa settings updated (Pending Approval)"))
+                loadBusinesses()
+            } else {
+                val err = result.exceptionOrNull()?.message ?: "Failed to update M-Pesa settings"
+                _updateState.value = BusinessUpdateState.Error(err)
+            }
+        }
+    }
+
     fun switchBusiness(businessId: String) {
         viewModelScope.launch {
             businessRepository.switchActiveBusiness(businessId)

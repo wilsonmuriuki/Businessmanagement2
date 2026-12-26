@@ -19,5 +19,8 @@ backend/build/
 app/build/
 .gradle/
 *.sql
+!backend/src/main/resources/db/migration/*.sql
+*.dump
+*.sql.gz
 *.log
 fake.json

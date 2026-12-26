@@ -8,12 +8,15 @@ import com.example.dukapos.repository.BusinessMembershipRepository;
 import com.example.dukapos.repository.BusinessRepository;
 import com.example.dukapos.repository.BusinessSubscriptionRepository;
 import com.example.dukapos.security.MembershipGuard;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -43,7 +46,10 @@ public class BusinessService {
         business.setLocation(request.getLocation());
         business.setContactPhone(request.getContactPhone());
         business.setCurrencyCode(request.getCurrencyCode() != null ? request.getCurrencyCode() : "KES");
-        if (request.getTillNumber() != null) business.setTillNumber(request.getTillNumber());
+        if (request.getTillNumber() != null) {
+            business.setTillNumber(request.getTillNumber());
+            business.setMpesaTillNumber(request.getTillNumber());
+        }
         business.setCreatedByUserId(userId);
         businessRepository.save(business);
 
@@ -83,6 +89,9 @@ public class BusinessService {
                 business.getContactPhone(),
                 business.getCurrencyCode(),
                 business.getTillNumber(),
+                business.getMpesaStoreNumber(),
+                business.getMpesaTillNumber(),
+                business.getMpesaC2bStatus(),
                 "OWNER",
                 subSummary
         );
@@ -98,7 +107,7 @@ public class BusinessService {
             ) : null;
 
             return new BusinessDetailResponse(
-                    b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), m.getRole(), subSummary
+                    b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), b.getMpesaStoreNumber(), b.getMpesaTillNumber(), b.getMpesaC2bStatus(), m.getRole(), subSummary
             );
         }).collect(Collectors.toList());
     }
@@ -112,7 +121,7 @@ public class BusinessService {
         ) : null;
 
         return new BusinessDetailResponse(
-                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), membership.getRole(), subSummary
+                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), b.getMpesaStoreNumber(), b.getMpesaTillNumber(), b.getMpesaC2bStatus(), membership.getRole(), subSummary
         );
     }
 
@@ -126,7 +135,10 @@ public class BusinessService {
         if (request.getLocation() != null) b.setLocation(request.getLocation());
         if (request.getContactPhone() != null) b.setContactPhone(request.getContactPhone());
         if (request.getCurrencyCode() != null) b.setCurrencyCode(request.getCurrencyCode());
-        if (request.getTillNumber() != null) b.setTillNumber(request.getTillNumber());
+        if (request.getTillNumber() != null) {
+            b.setTillNumber(request.getTillNumber());
+            b.setMpesaTillNumber(request.getTillNumber());
+        }
         b.setUpdatedAt(Instant.now());
         businessRepository.save(b);
 
@@ -136,7 +148,51 @@ public class BusinessService {
         ) : null;
 
         return new BusinessDetailResponse(
-                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), membership.getRole(), subSummary
+                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), b.getMpesaStoreNumber(), b.getMpesaTillNumber(), b.getMpesaC2bStatus(), membership.getRole(), subSummary
+        );
+    }
+
+    @Transactional
+    public BusinessDetailResponse updateMpesaSettings(UUID businessId, UUID userId, MpesaSettingsRequest request) {
+        BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, "OWNER");
+        Business b = businessRepository.findById(businessId).orElseThrow(() -> new IllegalArgumentException("Business not found"));
+
+        String newStoreNum = request.getMpesaStoreNumber() != null ? request.getMpesaStoreNumber().trim() : "";
+        String newTillNum = request.getMpesaTillNumber() != null ? request.getMpesaTillNumber().trim() : "";
+
+        if (!newStoreNum.matches("^\\d{5,10}$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Store number must be digits only, 5 to 10 characters");
+        }
+        if (!newTillNum.matches("^\\d{5,10}$")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Till number must be digits only, 5 to 10 characters");
+        }
+
+        // Check if another shop holds this store number
+        Optional<Business> existingWithStore = businessRepository.findAll().stream()
+                .filter(other -> other.getMpesaStoreNumber() != null && other.getMpesaStoreNumber().equals(newStoreNum) && !other.getId().equals(businessId))
+                .findFirst();
+        if (existingWithStore.isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Store number " + newStoreNum + " is already registered by another shop");
+        }
+
+        boolean storeChanged = b.getMpesaStoreNumber() == null || !b.getMpesaStoreNumber().equals(newStoreNum);
+
+        b.setMpesaStoreNumber(newStoreNum);
+        b.setMpesaTillNumber(newTillNum);
+        b.setTillNumber(newTillNum);
+        if (storeChanged) {
+            b.setMpesaC2bStatus("PENDING_APPROVAL");
+        }
+        b.setUpdatedAt(Instant.now());
+        businessRepository.save(b);
+
+        BusinessSubscription sub = subscriptionRepository.findByBusinessId(businessId).orElse(null);
+        SubscriptionSummary subSummary = sub != null ? new SubscriptionSummary(
+                sub.getId(), sub.getPlanCode(), sub.getStatus(), sub.getMonthlyAmount(), sub.getCurrencyCode(), sub.getTrialEndsAt(), sub.getCurrentPeriodEnd()
+        ) : null;
+
+        return new BusinessDetailResponse(
+                b.getId(), b.getName(), b.getBusinessType(), b.getLocation(), b.getContactPhone(), b.getCurrencyCode(), b.getTillNumber(), b.getMpesaStoreNumber(), b.getMpesaTillNumber(), b.getMpesaC2bStatus(), membership.getRole(), subSummary
         );
     }
 }

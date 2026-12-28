@@ -14,6 +14,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.businessmanagement2.util.BigDecimalFormatting
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun DashboardScreen(
@@ -87,9 +91,13 @@ fun DashboardScreen(
                 is DashboardUiState.Content -> {
                     val dash = (uiState as DashboardUiState.Content).dashboard
 
-                    // Alerts
-                    if (dash.alerts.isNotEmpty()) {
-                        dash.alerts.forEach { alertMsg ->
+                    // Filter out "System operating normally..." banner, keeping real errors & warnings
+                    val realAlerts = dash.alerts.filterNot {
+                        it.contains("operating normally", ignoreCase = true) || it.contains("normal", ignoreCase = true)
+                    }
+
+                    if (realAlerts.isNotEmpty()) {
+                        realAlerts.forEach { alertMsg ->
                             val isErrorOrWarning = alertMsg.contains("Error", ignoreCase = true) ||
                                     alertMsg.contains("Failed", ignoreCase = true) ||
                                     alertMsg.contains("Warning", ignoreCase = true)
@@ -220,7 +228,11 @@ fun DashboardScreen(
                                 ) {
                                     Column {
                                         Text(tx.receiptNumber, style = MaterialTheme.typography.titleSmall, color = Color.White)
-                                        Text(tx.createdAt, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                        Text(
+                                            formatLocalTransactionTime(tx.createdAt),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.Gray
+                                        )
                                     }
                                     Text(BigDecimalFormatting.formatKes(tx.totalAmount), style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
                                 }
@@ -230,6 +242,24 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+}
+
+private fun formatLocalTransactionTime(isoStr: String): String {
+    return try {
+        val cleanIso = if (isoStr.contains(".")) isoStr.substringBefore(".") + "Z" else isoStr
+        val inputFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+        inputFmt.timeZone = TimeZone.getTimeZone("UTC")
+        val date = inputFmt.parse(cleanIso.replace("Z", ""))
+        if (date != null) {
+            val outputFmt = SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH)
+            outputFmt.timeZone = TimeZone.getDefault()
+            outputFmt.format(date)
+        } else {
+            isoStr.take(16).replace("T", " ")
+        }
+    } catch (e: Exception) {
+        isoStr.take(16).replace("T", " ")
     }
 }
 

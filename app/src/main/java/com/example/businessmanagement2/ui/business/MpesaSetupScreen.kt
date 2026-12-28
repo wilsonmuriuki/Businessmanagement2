@@ -59,8 +59,22 @@ fun MpesaSetupScreen(
                 IconButton(onClick = onNavigateBack) {
                     Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
-                Text("M-Pesa Setup (Store vs Till)", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                Text("M-Pesa Setup", style = MaterialTheme.typography.titleMedium, color = Color.White)
                 Spacer(modifier = Modifier.width(48.dp))
+            }
+
+            // Pochi la Biashara Note
+            Surface(
+                color = Color(0xFF252932),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Use Pochi la Biashara? You don't need this page.",
+                    modifier = Modifier.padding(12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.LightGray
+                )
             }
 
             // Status Card
@@ -69,7 +83,7 @@ fun MpesaSetupScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("C2B Integration Status", style = MaterialTheme.typography.titleSmall, color = Color.Gray)
+                    Text("M-Pesa Status", style = MaterialTheme.typography.titleSmall, color = Color.Gray)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
                             color = statusColor.copy(alpha = 0.2f),
@@ -92,7 +106,7 @@ fun MpesaSetupScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Multi-Shop C2B Routing", style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
+                    Text("Buy Goods Till Setup", style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
 
                     OutlinedTextField(
                         value = storeNumberInput,

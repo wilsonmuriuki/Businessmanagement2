@@ -451,167 +451,220 @@ fun PosScreen(
             )
         }
 
-        // M-Pesa C2B Till Matching & Multi-Tender Modal
+        // M-Pesa Payment & Split Payment Modal
         if (showTenderModal) {
-            var tenderAmountInput by remember(remainingBalance) { mutableStateOf(remainingBalance.toPlainString()) }
+            val c2bStatus = activeBusiness?.mpesaC2bStatus ?: "NOT_CONFIGURED"
+            val isC2bActive = "ACTIVE".equals(c2bStatus, ignoreCase = true)
+
+            var splitStep by remember { mutableStateOf(1) }
+            var cashAmountInput by remember(remainingBalance) {
+                mutableStateOf((remainingBalance.divide(BigDecimal("2"), 2, RoundingMode.HALF_UP)).toPlainString())
+            }
             var manualCodeInput by remember { mutableStateOf("") }
             var manualSenderInput by remember { mutableStateOf("") }
-            var selectedTenderType by remember { mutableStateOf("MPESA_TILL") }
+            var showManualCodeInput by remember { mutableStateOf(false) }
             var tenderErrorMessage by remember { mutableStateOf<String?>(null) }
+
+            val isSplitMode = paymentMethod == "SPLIT"
+
+            val parsedCashAmt = remember(cashAmountInput) {
+                try {
+                    BigDecimal(cashAmountInput).setScale(2, RoundingMode.HALF_UP)
+                } catch (e: Exception) {
+                    null
+                }
+            }
 
             AlertDialog(
                 onDismissRequest = { showTenderModal = false },
-                title = { Text("M-Pesa Till Matching & Tenders") },
+                title = {
+                    Text(
+                        if (isSplitMode && splitStep == 1) "Split Payment: Cash"
+                        else "M-Pesa: ${BigDecimalFormatting.formatKes(remainingBalance)}"
+                    )
+                },
                 text = {
                     Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 450.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Remaining Balance: ${BigDecimalFormatting.formatKes(remainingBalance)}", style = MaterialTheme.typography.titleSmall, color = Color.Yellow)
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = selectedTenderType == "MPESA_TILL",
-                                onClick = { selectedTenderType = "MPESA_TILL" },
-                                label = { Text("M-Pesa Till", maxLines = 1, softWrap = false) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            FilterChip(
-                                selected = selectedTenderType == "CASH",
-                                onClick = { selectedTenderType = "CASH" },
-                                label = { Text("Cash", maxLines = 1, softWrap = false) },
-                                modifier = Modifier.weight(1f)
-                            )
+                        if (!tillNum.isNullOrBlank()) {
+                            Text("Till Number: $tillNum", style = MaterialTheme.typography.bodySmall, color = emeraldAccent)
                         }
 
-                        if (selectedTenderType == "MPESA_TILL") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Matching C2B Payments:", style = MaterialTheme.typography.labelMedium, color = Color.White)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = showAllTransactions,
-                                        onCheckedChange = {
-                                            viewModel.showAllTransactions.value = it
-                                            viewModel.fetchUnmatchedMpesaTransactions(remainingBalance, it)
-                                        }
-                                    )
-                                    Text("Show all recent", style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
-                                }
+                        if (isSplitMode && splitStep == 1) {
+                            Text("Step 1 of 2: Cash Payment", style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
+                            Text("Total Order: ${BigDecimalFormatting.formatKes(remainingBalance)}", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+
+                            OutlinedTextField(
+                                value = cashAmountInput,
+                                onValueChange = { cashAmountInput = it; tenderErrorMessage = null },
+                                label = { Text("How much cash? (KES)") },
+                                singleLine = true,
+                                maxLines = 1,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            if (parsedCashAmt != null) {
+                                val remMpesa = remainingBalance.subtract(parsedCashAmt).max(BigDecimal.ZERO)
+                                Text("Cash: ${BigDecimalFormatting.formatKes(parsedCashAmt)} • M-Pesa Remainder: ${BigDecimalFormatting.formatKes(remMpesa)}", style = MaterialTheme.typography.bodySmall, color = Color.Yellow)
                             }
 
-                            if (unmatchedTransactions.isEmpty()) {
-                                Text("Waiting for incoming C2B payment of ${BigDecimalFormatting.formatKes(remainingBalance)}...", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                            } else {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    items(unmatchedTransactions) { tx ->
-                                        Card(
-                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF252932)),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(8.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text("Code: ${tx.mpesaReceiptNumber} • ${BigDecimalFormatting.formatKes(tx.amount)}", style = MaterialTheme.typography.titleSmall, color = emeraldAccent)
-                                                    Text("Sender: ${tx.senderName ?: "Customer"} (${tx.msisdnMasked ?: "2547****XXX"})", style = MaterialTheme.typography.bodySmall, color = Color.White)
-                                                    Text("Time: ${tx.mpesaTimestamp.take(16)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                                }
-                                                Button(
-                                                    onClick = {
-                                                        viewModel.addTender(
-                                                            TenderRequest(
-                                                                tenderType = "MPESA_TILL",
-                                                                amount = tx.amount,
-                                                                mpesaReceiptCode = tx.mpesaReceiptNumber,
-                                                                senderName = tx.senderName,
-                                                                mpesaTimestamp = tx.mpesaTimestamp
-                                                            )
+                            if (tenderErrorMessage != null) {
+                                Text(tenderErrorMessage!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            // M-Pesa Payment Step (Rule 2 if isC2bActive, Rule 3 otherwise, Rule 7 if offline)
+                            if (isSplitMode) {
+                                Text("Step 2 of 2: M-Pesa Payment", style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
+                            }
+
+                            if (isC2bActive) {
+                                if (uiState is PosUiState.Error && (uiState as PosUiState.Error).message.contains("network", ignoreCase = true)) {
+                                    // Rule 7: ACTIVE shop offline
+                                    Text("Matching requires an internet connection. Enter payment code manually.", style = MaterialTheme.typography.bodySmall, color = Color.Yellow)
+                                    OutlinedTextField(
+                                        value = manualCodeInput,
+                                        onValueChange = { manualCodeInput = it.uppercase(); tenderErrorMessage = null },
+                                        label = { Text("Payment Code (e.g. RAB1234567)") },
+                                        singleLine = true,
+                                        maxLines = 1,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    // Rule 2: ACTIVE shop online
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            CircularProgressIndicator(color = emeraldAccent, modifier = Modifier.size(14.dp))
+                                            Text("Waiting for payment...", style = MaterialTheme.typography.bodySmall, color = emeraldAccent)
+                                        }
+                                    }
+
+                                    if (unmatchedTransactions.isEmpty()) {
+                                        Text("Check customer M-Pesa payment on Till ${tillNum ?: ""}...", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                    } else {
+                                        Text("Select incoming payment:", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                        unmatchedTransactions.forEach { tx ->
+                                            Card(
+                                                colors = CardDefaults.cardColors(containerColor = Color(0xFF252932)),
+                                                modifier = Modifier.fillMaxWidth().clickable {
+                                                    viewModel.addTender(
+                                                        TenderRequest(
+                                                            tenderType = "MPESA_TILL",
+                                                            amount = tx.amount,
+                                                            mpesaReceiptCode = tx.mpesaReceiptNumber,
+                                                            senderName = tx.senderName,
+                                                            mpesaTimestamp = tx.mpesaTimestamp
                                                         )
-                                                        showTenderModal = false
-                                                    },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent),
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                                    )
+                                                    showTenderModal = false
+                                                }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Text("Match", style = MaterialTheme.typography.labelSmall)
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(BigDecimalFormatting.formatKes(tx.amount), style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
+                                                        Text("${tx.senderName ?: "Customer"} (${tx.msisdnMasked ?: ""})", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                                                        Text("Code: ${tx.mpesaReceiptNumber}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                                    }
+                                                    Icon(Icons.Default.ChevronRight, contentDescription = "Select", tint = emeraldAccent)
                                                 }
                                             }
                                         }
                                     }
+
+                                    TextButton(onClick = { showManualCodeInput = !showManualCodeInput }) {
+                                        Text(if (showManualCodeInput) "Hide manual entry" else "Not showing? Enter code", color = emeraldAccent, style = MaterialTheme.typography.labelMedium)
+                                    }
+
+                                    if (showManualCodeInput) {
+                                        OutlinedTextField(
+                                            value = manualCodeInput,
+                                            onValueChange = { manualCodeInput = it.uppercase(); tenderErrorMessage = null },
+                                            label = { Text("Payment Code (e.g. RAB1234567)") },
+                                            singleLine = true,
+                                            maxLines = 1,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        OutlinedTextField(
+                                            value = manualSenderInput,
+                                            onValueChange = { manualSenderInput = it },
+                                            label = { Text("Sender Name (Optional)") },
+                                            singleLine = true,
+                                            maxLines = 1,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            } else {
+                                // Rule 3: M-Pesa otherwise (not active C2B)
+                                Text("Check your M-Pesa SMS first", style = MaterialTheme.typography.bodyMedium, color = Color.LightGray)
+
+                                TextButton(onClick = { showManualCodeInput = !showManualCodeInput }) {
+                                    Text(if (showManualCodeInput) "Hide code field" else "Add M-Pesa code", color = emeraldAccent, style = MaterialTheme.typography.labelMedium)
+                                }
+
+                                if (showManualCodeInput) {
+                                    OutlinedTextField(
+                                        value = manualCodeInput,
+                                        onValueChange = { manualCodeInput = it.uppercase(); tenderErrorMessage = null },
+                                        label = { Text("Payment Code (e.g. RAB1234567)") },
+                                        singleLine = true,
+                                        maxLines = 1,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
                             }
 
-                            HorizontalDivider(color = Color.DarkGray)
-                            Text("Manual Fallback Code:", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
-
-                            OutlinedTextField(
-                                value = manualCodeInput,
-                                onValueChange = { manualCodeInput = it.uppercase(); tenderErrorMessage = null },
-                                label = { Text("M-Pesa Receipt Code (e.g. RAB1234567)") },
-                                singleLine = true,
-                                maxLines = 1,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = manualSenderInput,
-                                onValueChange = { manualSenderInput = it },
-                                label = { Text("Sender Name (Optional)") },
-                                singleLine = true,
-                                maxLines = 1,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        OutlinedTextField(
-                            value = tenderAmountInput,
-                            onValueChange = { tenderAmountInput = it; tenderErrorMessage = null },
-                            label = { Text("Tender Amount (KES)") },
-                            singleLine = true,
-                            maxLines = 1,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        if (tenderErrorMessage != null) {
-                            Text(tenderErrorMessage!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            if (tenderErrorMessage != null) {
+                                Text(tenderErrorMessage!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            try {
-                                val parsedAmt = BigDecimal(tenderAmountInput).setScale(2, RoundingMode.HALF_UP)
-                                if (parsedAmt <= BigDecimal.ZERO) {
+                    if (isSplitMode && splitStep == 1) {
+                        Button(
+                            onClick = {
+                                if (parsedCashAmt == null || parsedCashAmt <= BigDecimal.ZERO) {
                                     tenderErrorMessage = "Amount must be greater than 0"
-                                } else if (selectedTenderType == "MPESA_TILL" && manualCodeInput.isBlank() && unmatchedTransactions.isEmpty()) {
-                                    tenderErrorMessage = "Enter or select an M-Pesa receipt code"
-                                } else {
-                                    viewModel.addTender(
-                                        TenderRequest(
-                                            tenderType = selectedTenderType,
-                                            amount = parsedAmt,
-                                            mpesaReceiptCode = if (selectedTenderType == "MPESA_TILL" && manualCodeInput.isNotBlank()) manualCodeInput.trim().uppercase() else null,
-                                            senderName = if (manualSenderInput.isNotBlank()) manualSenderInput.trim() else null
-                                        )
-                                    )
+                                } else if (parsedCashAmt >= remainingBalance) {
+                                    viewModel.addTender(TenderRequest(tenderType = "CASH", amount = remainingBalance))
                                     showTenderModal = false
+                                } else {
+                                    viewModel.addTender(TenderRequest(tenderType = "CASH", amount = parsedCashAmt))
+                                    splitStep = 2
                                 }
-                            } catch (e: Exception) {
-                                tenderErrorMessage = "Invalid amount"
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
-                    ) {
-                        Text("Add Tender")
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+                        ) {
+                            Text("Next: Pay remainder by M-Pesa")
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                viewModel.addTender(
+                                    TenderRequest(
+                                        tenderType = "MPESA_TILL",
+                                        amount = remainingBalance,
+                                        mpesaReceiptCode = if (manualCodeInput.isNotBlank()) manualCodeInput.trim().uppercase() else null,
+                                        senderName = if (manualSenderInput.isNotBlank()) manualSenderInput.trim() else null
+                                    )
+                                )
+                                showTenderModal = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+                        ) {
+                            Text(if (isC2bActive && manualCodeInput.isNotBlank()) "Add Payment" else "Payment received")
+                        }
                     }
                 },
                 dismissButton = {

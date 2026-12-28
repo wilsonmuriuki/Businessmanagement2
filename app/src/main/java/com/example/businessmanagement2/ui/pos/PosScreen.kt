@@ -55,6 +55,8 @@ fun PosScreen(
     var showQueueDialog by remember { mutableStateOf(false) }
     var showCartBottomSheet by remember { mutableStateOf(false) }
     var selectedItemForEdit by remember { mutableStateOf<CartItem?>(null) }
+    var tenderIndexToRemove by remember { mutableStateOf<Int?>(null) }
+    var showRemoveTenderDialog by remember { mutableStateOf(false) }
 
     val graphiteBg = Color(0xFF0F1115)
     val charcoalCard = Color(0xFF1A1D24)
@@ -137,7 +139,7 @@ fun PosScreen(
                     }
                 }
 
-                if (uiState is PosUiState.Error) {
+                if (uiState is PosUiState.Error && (uiState as PosUiState.Error).message.isNotBlank()) {
                     Surface(
                         color = Color.Red.copy(alpha = 0.2f),
                         shape = MaterialTheme.shapes.small,
@@ -329,6 +331,7 @@ fun PosScreen(
                                     subtotal = subtotal,
                                     orderDiscount = orderDiscount,
                                     grandTotal = grandTotal,
+                                    paidTenderTotal = paidTenderTotal,
                                     tillNum = tillNum,
                                     paymentMethod = paymentMethod,
                                     tenders = tenders,
@@ -339,7 +342,8 @@ fun PosScreen(
                                     viewModel = viewModel,
                                     onOpenTenderModal = { showTenderModal = true },
                                     onOpenConfirmDialog = { showConfirmDialog = true },
-                                    onItemEdit = { selectedItemForEdit = it }
+                                    onItemEdit = { selectedItemForEdit = it },
+                                    onRemoveTenderRequest = { idx -> tenderIndexToRemove = idx; showRemoveTenderDialog = true }
                                 )
                             }
                         }
@@ -365,6 +369,7 @@ fun PosScreen(
                             subtotal = subtotal,
                             orderDiscount = orderDiscount,
                             grandTotal = grandTotal,
+                            paidTenderTotal = paidTenderTotal,
                             tillNum = tillNum,
                             paymentMethod = paymentMethod,
                             tenders = tenders,
@@ -375,7 +380,8 @@ fun PosScreen(
                             viewModel = viewModel,
                             onOpenTenderModal = { showTenderModal = true },
                             onOpenConfirmDialog = { showCartBottomSheet = false; showConfirmDialog = true },
-                            onItemEdit = { selectedItemForEdit = it }
+                            onItemEdit = { selectedItemForEdit = it },
+                            onRemoveTenderRequest = { idx -> tenderIndexToRemove = idx; showRemoveTenderDialog = true }
                         )
                     }
                 }
@@ -446,6 +452,40 @@ fun PosScreen(
                 confirmButton = {
                     TextButton(onClick = { showQueueDialog = false }) {
                         Text("Close")
+                    }
+                }
+            )
+        }
+
+        // Remove Payment Confirmation Dialog
+        if (showRemoveTenderDialog && tenderIndexToRemove != null) {
+            val t = tenders.getOrNull(tenderIndexToRemove!!)
+            val tenderName = when (t?.tenderType) {
+                "MPESA_TILL", "MPESA" -> "M-Pesa"
+                "CASH" -> "Cash"
+                else -> t?.tenderType ?: "Payment"
+            }
+            AlertDialog(
+                onDismissRequest = { showRemoveTenderDialog = false; tenderIndexToRemove = null },
+                title = { Text("Remove payment?") },
+                text = {
+                    Text("Are you sure you want to remove this $tenderName payment of ${BigDecimalFormatting.formatKes(t?.amount ?: BigDecimal.ZERO)}?")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            tenderIndexToRemove?.let { viewModel.removeTender(it) }
+                            showRemoveTenderDialog = false
+                            tenderIndexToRemove = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
+                    ) {
+                        Text("Remove")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRemoveTenderDialog = false; tenderIndexToRemove = null }) {
+                        Text("Cancel")
                     }
                 }
             )
@@ -813,6 +853,7 @@ private fun CartPanelContent(
     subtotal: BigDecimal,
     orderDiscount: BigDecimal,
     grandTotal: BigDecimal,
+    paidTenderTotal: BigDecimal,
     tillNum: String?,
     paymentMethod: String,
     tenders: List<TenderRequest>,
@@ -823,8 +864,11 @@ private fun CartPanelContent(
     viewModel: PosViewModel,
     onOpenTenderModal: () -> Unit,
     onOpenConfirmDialog: () -> Unit,
-    onItemEdit: (CartItem) -> Unit
+    onItemEdit: (CartItem) -> Unit,
+    onRemoveTenderRequest: (Int) -> Unit
 ) {
+    val changeToGive = (paidTenderTotal.subtract(grandTotal)).max(BigDecimal.ZERO)
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -928,27 +972,50 @@ private fun CartPanelContent(
             Spacer(modifier = Modifier.height(6.dp))
             HorizontalDivider(color = Color.DarkGray)
             Spacer(modifier = Modifier.height(6.dp))
-            Text("Tenders Added:", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+            Text("Payments Added:", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
             tenders.forEachIndexed { idx, t ->
+                val tenderLabel = when (t.tenderType) {
+                    "MPESA_TILL", "MPESA" -> "M-Pesa"
+                    "CASH" -> "Cash"
+                    else -> t.tenderType
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "• ${t.tenderType}${if (t.mpesaReceiptCode != null) " (${t.mpesaReceiptCode})" else ""}: ${BigDecimalFormatting.formatKes(t.amount)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White,
-                        maxLines = 1
-                    )
-                    IconButton(onClick = { viewModel.removeTender(idx) }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove Tender", tint = Color.Red, modifier = Modifier.size(14.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = emeraldAccent, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "$tenderLabel${if (t.mpesaReceiptCode != null) " (${t.mpesaReceiptCode})" else ""}: ${BigDecimalFormatting.formatKes(t.amount)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                    IconButton(
+                        onClick = { onRemoveTenderRequest(idx) },
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove payment", tint = Color.Red, modifier = Modifier.size(14.dp))
                     }
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Remaining Balance", style = MaterialTheme.typography.bodySmall, color = Color.Yellow)
-                Text(BigDecimalFormatting.formatKes(remainingBalance), style = MaterialTheme.typography.titleSmall, color = Color.Yellow)
+
+            if (remainingBalance > BigDecimal.ZERO) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Remaining Balance", style = MaterialTheme.typography.bodySmall, color = Color.Yellow)
+                    Text(BigDecimalFormatting.formatKes(remainingBalance), style = MaterialTheme.typography.titleSmall, color = Color.Yellow)
+                }
+            } else if (changeToGive > BigDecimal.ZERO) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Change to give", style = MaterialTheme.typography.bodySmall, color = emeraldAccent)
+                    Text(BigDecimalFormatting.formatKes(changeToGive), style = MaterialTheme.typography.titleSmall, color = emeraldAccent)
+                }
             }
         }
 
@@ -980,16 +1047,32 @@ private fun CartPanelContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Button(
-            onClick = onOpenConfirmDialog,
-            enabled = cartItems.isNotEmpty() && uiState !is PosUiState.Loading,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
-        ) {
-            if (uiState is PosUiState.Loading) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-            } else {
-                Text("Complete Sale", style = MaterialTheme.typography.titleSmall)
+        val isUnderpaid = tenders.isNotEmpty() && remainingBalance > BigDecimal.ZERO
+        if (isUnderpaid) {
+            Button(
+                onClick = onOpenTenderModal,
+                enabled = cartItems.isNotEmpty() && uiState !is PosUiState.Loading,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Yellow)
+            ) {
+                Text(
+                    text = "Collect ${BigDecimalFormatting.formatKes(remainingBalance)} more",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.Black
+                )
+            }
+        } else {
+            Button(
+                onClick = onOpenConfirmDialog,
+                enabled = cartItems.isNotEmpty() && uiState !is PosUiState.Loading,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+            ) {
+                if (uiState is PosUiState.Loading) {
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                } else {
+                    Text("Complete Sale", style = MaterialTheme.typography.titleSmall)
+                }
             }
         }
     }

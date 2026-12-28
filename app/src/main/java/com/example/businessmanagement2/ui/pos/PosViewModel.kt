@@ -1,4 +1,4 @@
-package com.example.businessmanagement2.ui.pos
+﻿package com.example.businessmanagement2.ui.pos
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.example.businessmanagement2.util.BigDecimalFormatting
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.SimpleDateFormat
@@ -337,6 +338,18 @@ class PosViewModel @Inject constructor(
             )
         }
         if (items.isEmpty()) return
+
+        val subtotal = _cartItems.value.fold(BigDecimal.ZERO) { acc, item ->
+            acc.add(item.product.sellingPrice.multiply(item.quantity))
+        }.setScale(2, RoundingMode.HALF_UP)
+        val grandTotal = subtotal.subtract(_orderDiscount.value).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)
+        val paidTotal = _tenders.value.fold(BigDecimal.ZERO) { acc, t -> acc.add(t.amount) }.setScale(2, RoundingMode.HALF_UP)
+
+        if (_tenders.value.isNotEmpty() && paidTotal.compareTo(grandTotal) < 0) {
+            val needed = grandTotal.subtract(paidTotal)
+            _uiState.value = PosUiState.Error("Collect ${BigDecimalFormatting.formatKes(needed)} more to complete sale")
+            return
+        }
 
         viewModelScope.launch {
             _uiState.value = PosUiState.Loading

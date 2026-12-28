@@ -13,6 +13,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.businessmanagement2.util.BigDecimalFormatting
 import com.example.businessmanagement2.util.QuantityUnit
 import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.Locale
 
 @Composable
 fun AnalyticsScreen(
@@ -64,24 +66,13 @@ fun AnalyticsScreen(
                 }
             }
 
-            // Period & Granularity Controls
+            // Single Filter Row: Today, Weekly, 14D, 30D
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(7 to "7D", 14 to "14D", 30 to "30D").forEach { (days, label) ->
+                listOf(1 to "Today", 7 to "Weekly", 14 to "14D", 30 to "30D").forEach { (days, label) ->
                     FilterChip(
                         selected = selectedDays == days,
                         onClick = { viewModel.setPeriod(days) },
-                        label = { Text(label) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("DAILY" to "Daily", "WEEKLY" to "Weekly", "MONTHLY" to "Monthly").forEach { (valStr, label) ->
-                    FilterChip(
-                        selected = selectedGranularity == valStr,
-                        onClick = { viewModel.setGranularity(valStr) },
-                        label = { Text(label) },
+                        label = { Text(label, maxLines = 1) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -138,7 +129,8 @@ fun AnalyticsScreen(
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text("Gross Margin", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                        Text("${salesAnalytics?.overallGrossMarginPercent ?: BigDecimal.ZERO}%", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                        val marginVal = salesAnalytics?.overallGrossMarginPercent?.setScale(1, RoundingMode.HALF_UP) ?: BigDecimal.ZERO.setScale(1)
+                                        Text("$marginVal%", style = MaterialTheme.typography.titleLarge, color = Color.White)
                                     }
                                 }
                             }

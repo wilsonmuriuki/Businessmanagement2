@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -32,11 +34,21 @@ public class AnalyticsService {
         this.membershipGuard = membershipGuard;
     }
 
+    public Instant getCutoff(int days) {
+        if (days == 1) {
+            return ZonedDateTime.now(ZoneId.of("Africa/Nairobi"))
+                    .toLocalDate()
+                    .atStartOfDay(ZoneId.of("Africa/Nairobi"))
+                    .toInstant();
+        }
+        return Instant.now().minus(days, ChronoUnit.DAYS);
+    }
+
     public SalesAnalyticsResponse getSalesAnalytics(UUID businessId, UUID userId, String granularity, int days) {
         BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, null);
         boolean isOwner = "OWNER".equals(membership.getRole());
 
-        Instant cutoff = Instant.now().minus(days, ChronoUnit.DAYS);
+        Instant cutoff = getCutoff(days);
         List<Sale> sales = saleRepository.findAll().stream()
                 .filter(s -> {
                     if (!s.getBusinessId().equals(businessId)) return false;
@@ -51,11 +63,11 @@ public class AnalyticsService {
         BigDecimal totalProfit = sales.stream()
                 .map(s -> s.getGrossProfit() != null ? s.getGrossProfit() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal overallMargin = totalRevenue.compareTo(BigDecimal.ZERO) > 0 ? totalProfit.divide(totalRevenue, 4, RoundingMode.HALF_UP).multiply(new BigDecimal("100")) : BigDecimal.ZERO;
+        BigDecimal overallMargin = totalRevenue.compareTo(BigDecimal.ZERO) > 0 ? totalProfit.divide(totalRevenue, 4, RoundingMode.HALF_UP).multiply(new BigDecimal("100")).setScale(1, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
 
         List<SalesSeriesPoint> points = new ArrayList<>();
         points.add(new SalesSeriesPoint(
-                "Last " + days + " Days",
+                days == 1 ? "Today" : ("Last " + days + " Days"),
                 cutoff,
                 Instant.now(),
                 sales.size(),
@@ -77,7 +89,7 @@ public class AnalyticsService {
         BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, null);
         boolean isOwner = "OWNER".equals(membership.getRole());
 
-        Instant cutoff = Instant.now().minus(days, ChronoUnit.DAYS);
+        Instant cutoff = getCutoff(days);
         List<Sale> sales = saleRepository.findAll().stream()
                 .filter(s -> {
                     if (!s.getBusinessId().equals(businessId)) return false;
@@ -107,7 +119,7 @@ public class AnalyticsService {
         }
 
         List<ProductPerformanceItem> items = map.values().stream().map(m -> {
-            BigDecimal margin = m.revenue.compareTo(BigDecimal.ZERO) > 0 ? m.profit.divide(m.revenue, 4, RoundingMode.HALF_UP).multiply(new BigDecimal("100")) : BigDecimal.ZERO;
+            BigDecimal margin = m.revenue.compareTo(BigDecimal.ZERO) > 0 ? m.profit.divide(m.revenue, 4, RoundingMode.HALF_UP).multiply(new BigDecimal("100")).setScale(1, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP);
             return new ProductPerformanceItem(
                     m.productId,
                     m.productName,
@@ -131,7 +143,7 @@ public class AnalyticsService {
         BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, null);
         boolean isOwner = "OWNER".equals(membership.getRole());
 
-        Instant cutoff = Instant.now().minus(lookbackDays, ChronoUnit.DAYS);
+        Instant cutoff = getCutoff(lookbackDays);
         List<Sale> sales = saleRepository.findAll().stream()
                 .filter(s -> {
                     if (!s.getBusinessId().equals(businessId)) return false;

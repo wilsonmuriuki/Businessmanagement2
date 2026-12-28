@@ -1,4 +1,4 @@
-package com.example.businessmanagement2.ui.pos
+﻿package com.example.businessmanagement2.ui.pos
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,7 +7,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -25,6 +27,7 @@ import com.example.businessmanagement2.util.QuantityUnit
 import java.math.BigDecimal
 import java.math.RoundingMode
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PosScreen(
     autoLaunchScanner: Boolean = false,
@@ -43,11 +46,14 @@ fun PosScreen(
     val lastCompletedSale by viewModel.lastCompletedSale.collectAsState()
     val notFoundBarcode by viewModel.notFoundBarcode.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
+    val activeBusiness by viewModel.activeBusiness.collectAsState()
+    val tillNum = activeBusiness?.mpesaTillNumber?.takeIf { it.isNotBlank() } ?: activeBusiness?.tillNumber?.takeIf { it.isNotBlank() }
 
     var showReceiptDialog by remember { mutableStateOf(false) }
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showTenderModal by remember { mutableStateOf(false) }
     var showQueueDialog by remember { mutableStateOf(false) }
+    var showCartBottomSheet by remember { mutableStateOf(false) }
     var selectedItemForEdit by remember { mutableStateOf<CartItem?>(null) }
 
     val graphiteBg = Color(0xFF0F1115)
@@ -83,303 +89,294 @@ fun PosScreen(
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = graphiteBg) {
-        Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-            if (parkedSales.isNotEmpty()) {
-                Surface(
-                    color = if (matchReadyCount > 0) Color(0xFF2E2A14) else Color(0xFF1E222B),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { showQueueDialog = true }
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = if (matchReadyCount > 0) Color.Yellow else emeraldAccent, modifier = Modifier.size(18.dp))
-                            Text("Queue (${parkedSales.size})${if (matchReadyCount > 0) " • Match Ready ($matchReadyCount)" else ""} - Tap to Resume", style = MaterialTheme.typography.bodyMedium, color = if (matchReadyCount > 0) Color.Yellow else emeraldAccent)
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray)
-                    }
-                }
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isNarrow = this.maxWidth < 600.dp
 
-            if (notFoundBarcode != null) {
-                Surface(
-                    color = Color.Yellow.copy(alpha = 0.2f),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                // Banner alerts
+                if (parkedSales.isNotEmpty()) {
+                    Surface(
+                        color = if (matchReadyCount > 0) Color(0xFF2E2A14) else Color(0xFF1E222B),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { showQueueDialog = true }
                     ) {
-                        Text(
-                            text = "No product found for barcode: $notFoundBarcode",
-                            color = Color.Yellow,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        IconButton(onClick = { viewModel.clearNotFoundBarcode() }) {
-                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = Color.Yellow)
-                        }
-                    }
-                }
-            }
-
-            if (uiState is PosUiState.Error) {
-                Surface(
-                    color = Color.Red.copy(alpha = 0.2f),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = (uiState as PosUiState.Error).message,
-                            color = Color.Red,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        IconButton(onClick = { viewModel.clearLastSale() }) {
-                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = Color.Red)
-                        }
-                    }
-                }
-            }
-
-            Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Left: Product Catalog Grid & Search
-                Column(
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .fillMaxHeight()
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { viewModel.searchQuery.value = it },
-                            label = { Text("Search products...") },
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            maxLines = 1
-                        )
-                        IconButton(
-                            onClick = onNavigateToScanner,
-                            modifier = Modifier.align(Alignment.CenterVertically)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Barcode", tint = emeraldAccent)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = if (matchReadyCount > 0) Color.Yellow else emeraldAccent, modifier = Modifier.size(18.dp))
+                                Text("Queue (${parkedSales.size})${if (matchReadyCount > 0) " • Match Ready ($matchReadyCount)" else ""} - Tap to Resume", style = MaterialTheme.typography.bodyMedium, color = if (matchReadyCount > 0) Color.Yellow else emeraldAccent)
+                            }
+                            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray)
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize()
+                if (notFoundBarcode != null) {
+                    Surface(
+                        color = Color.Yellow.copy(alpha = 0.2f),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                     ) {
-                        items(products) { product ->
-                            val unit = QuantityUnit.fromString(product.baseUnit)
-                            val formattedStock = BigDecimalFormatting.formatQuantity(product.currentStock, unit)
-
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = charcoalCard),
-                                modifier = Modifier
-                                    .height(110.dp)
-                                    .clickable { viewModel.addToCart(product) }
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column {
-                                        Text(product.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1)
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(BigDecimalFormatting.formatKes(product.sellingPrice), style = MaterialTheme.typography.bodyMedium, color = emeraldAccent)
-                                    }
-                                    Text("Stock: $formattedStock", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "No product found for barcode: $notFoundBarcode",
+                                color = Color.Yellow,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            IconButton(onClick = { viewModel.clearNotFoundBarcode() }) {
+                                Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = Color.Yellow)
                             }
                         }
                     }
                 }
 
-                // Right: Active Cart Panel
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = charcoalCard),
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .fillMaxHeight()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
+                if (uiState is PosUiState.Error) {
+                    Surface(
+                        color = Color.Red.copy(alpha = 0.2f),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Current Cart", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                                if (cartItems.isNotEmpty()) {
-                                    OutlinedButton(
-                                        onClick = { viewModel.parkSale() },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.Yellow)
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Hold / Park", style = MaterialTheme.typography.labelSmall, color = Color.Yellow)
-                                    }
-                                }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = (uiState as PosUiState.Error).message,
+                                color = Color.Red,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            IconButton(onClick = { viewModel.clearLastSale() }) {
+                                Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = Color.Red)
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                    }
+                }
 
-                            if (cartItems.isEmpty()) {
-                                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                    Text("Cart is empty.\nTap products to add.", style = MaterialTheme.typography.bodyMedium, color = Color.Gray, textAlign = TextAlign.Center)
-                                }
-                            } else {
-                                LazyColumn(
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.weight(1f)
+                if (isNarrow) {
+                    // Phone Layout (< 600dp): Full width product search & catalog, sticky bottom cart summary
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { viewModel.searchQuery.value = it },
+                                label = { Text("Search products...") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                maxLines = 1
+                            )
+                            IconButton(
+                                onClick = onNavigateToScanner,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            ) {
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Barcode", tint = emeraldAccent)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(products) { product ->
+                                val unit = QuantityUnit.fromString(product.baseUnit)
+                                val formattedStock = BigDecimalFormatting.formatQuantity(product.currentStock, unit)
+
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = charcoalCard),
+                                    modifier = Modifier
+                                        .height(110.dp)
+                                        .clickable { viewModel.addToCart(product) }
                                 ) {
-                                    items(cartItems) { item ->
-                                        val lineTot = item.product.sellingPrice.multiply(item.quantity).setScale(2, RoundingMode.HALF_UP)
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(item.product.name, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1)
-                                                Text("${BigDecimalFormatting.formatKes(item.product.sellingPrice)}×${item.quantity} = ${BigDecimalFormatting.formatKes(lineTot)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 1)
-                                            }
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                IconButton(onClick = { viewModel.decrementQuantity(item.product.id, item.unit) }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(Icons.Default.Remove, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                                }
-                                                Surface(
-                                                    color = emeraldAccent.copy(alpha = 0.15f),
-                                                    shape = MaterialTheme.shapes.small,
-                                                    modifier = Modifier.clickable { selectedItemForEdit = item }
-                                                ) {
-                                                    Text(
-                                                        text = "${item.quantity}",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = emeraldAccent,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                                IconButton(onClick = { viewModel.incrementQuantity(item.product.id, item.unit) }, modifier = Modifier.size(32.dp)) {
-                                                    Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                                }
-                                            }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column {
+                                            Text(product.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1)
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(BigDecimalFormatting.formatKes(product.sellingPrice), style = MaterialTheme.typography.bodyMedium, color = emeraldAccent)
                                         }
+                                        Text("Stock: $formattedStock", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                     }
                                 }
                             }
                         }
+                    }
 
-                        // Totals & Tenders Section
-                        Column {
-                            HorizontalDivider(color = Color.DarkGray)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Subtotal", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                Text(BigDecimalFormatting.formatKes(subtotal), style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Discount", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                Text(BigDecimalFormatting.formatKes(orderDiscount), style = MaterialTheme.typography.bodyMedium, color = Color.Red)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Grand Total", style = MaterialTheme.typography.titleSmall, color = emeraldAccent)
+                    // Sticky Bottom Bar for Phone
+                    Surface(
+                        color = charcoalCard,
+                        shape = MaterialTheme.shapes.medium,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                val totalQty = cartItems.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.quantity) }
+                                val qtyText = if (totalQty.scale() <= 0 || totalQty.remainder(BigDecimal.ONE).compareTo(BigDecimal.ZERO) == 0) {
+                                    "${totalQty.toInt()} items"
+                                } else {
+                                    "${totalQty.toPlainString()} items"
+                                }
+                                Text(qtyText, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                 Text(BigDecimalFormatting.formatKes(grandTotal), style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
                             }
 
-                            if (paymentMethod == "MPESA" && remainingBalance > BigDecimal.ZERO) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                    CircularProgressIndicator(color = emeraldAccent, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Waiting for Till payment (${BigDecimalFormatting.formatKes(remainingBalance)})...", style = MaterialTheme.typography.bodySmall, color = emeraldAccent, maxLines = 1)
+                            Button(
+                                onClick = { showCartBottomSheet = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+                            ) {
+                                Text("View Cart (${cartItems.size})", style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                    }
+                } else {
+                    // Tablet/Desktop Layout (>= 600dp): Current side-by-side two-column row
+                    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Left: Catalog
+                        Column(
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .fillMaxHeight()
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { viewModel.searchQuery.value = it },
+                                    label = { Text("Search products...") },
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    maxLines = 1
+                                )
+                                IconButton(
+                                    onClick = onNavigateToScanner,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                ) {
+                                    Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan Barcode", tint = emeraldAccent)
                                 }
                             }
 
-                            if (tenders.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                HorizontalDivider(color = Color.DarkGray)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text("Tenders Added:", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
-                                tenders.forEachIndexed { idx, t ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(products) { product ->
+                                    val unit = QuantityUnit.fromString(product.baseUnit)
+                                    val formattedStock = BigDecimalFormatting.formatQuantity(product.currentStock, unit)
+
+                                    Card(
+                                        colors = CardDefaults.cardColors(containerColor = charcoalCard),
+                                        modifier = Modifier
+                                            .height(110.dp)
+                                            .clickable { viewModel.addToCart(product) }
                                     ) {
-                                        Text(
-                                            text = "• ${t.tenderType}${if (t.mpesaReceiptCode != null) " (${t.mpesaReceiptCode})" else ""}: ${BigDecimalFormatting.formatKes(t.amount)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color.White,
-                                            maxLines = 1
-                                        )
-                                        IconButton(onClick = { viewModel.removeTender(idx) }, modifier = Modifier.size(24.dp)) {
-                                            Icon(Icons.Default.Close, contentDescription = "Remove Tender", tint = Color.Red, modifier = Modifier.size(14.dp))
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column {
+                                                Text(product.name, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1)
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(BigDecimalFormatting.formatKes(product.sellingPrice), style = MaterialTheme.typography.bodyMedium, color = emeraldAccent)
+                                            }
+                                            Text("Stock: $formattedStock", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                                         }
                                     }
                                 }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Remaining Balance", style = MaterialTheme.typography.bodySmall, color = Color.Yellow)
-                                    Text(BigDecimalFormatting.formatKes(remainingBalance), style = MaterialTheme.typography.titleSmall, color = Color.Yellow)
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf("CASH" to "Cash", "MPESA" to "M-Pesa", "SPLIT" to "Split").forEach { (method, label) ->
-                                    FilterChip(
-                                        selected = paymentMethod == method || (method == "SPLIT" && tenders.isNotEmpty()),
-                                        onClick = {
-                                            viewModel.setPaymentMethod(method)
-                                            if (method == "MPESA" || method == "SPLIT") {
-                                                viewModel.fetchUnmatchedMpesaTransactions(remainingBalance, showAllTransactions)
-                                                showTenderModal = true
-                                            }
-                                        },
-                                        label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Button(
-                                onClick = { showConfirmDialog = true },
-                                enabled = cartItems.isNotEmpty() && uiState !is PosUiState.Loading,
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
-                            ) {
-                                if (uiState is PosUiState.Loading) {
-                                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                                } else {
-                                    Text("Complete Sale", style = MaterialTheme.typography.titleSmall)
-                                }
                             }
                         }
+
+                        // Right: Cart Panel
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = charcoalCard),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .fillMaxHeight()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                CartPanelContent(
+                                    cartItems = cartItems,
+                                    subtotal = subtotal,
+                                    orderDiscount = orderDiscount,
+                                    grandTotal = grandTotal,
+                                    tillNum = tillNum,
+                                    paymentMethod = paymentMethod,
+                                    tenders = tenders,
+                                    remainingBalance = remainingBalance,
+                                    uiState = uiState,
+                                    showAllTransactions = showAllTransactions,
+                                    emeraldAccent = emeraldAccent,
+                                    viewModel = viewModel,
+                                    onOpenTenderModal = { showTenderModal = true },
+                                    onOpenConfirmDialog = { showConfirmDialog = true },
+                                    onItemEdit = { selectedItemForEdit = it }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Phone Cart Bottom Sheet Modal
+            if (isNarrow && showCartBottomSheet) {
+                ModalBottomSheet(
+                    onDismissRequest = { showCartBottomSheet = false },
+                    containerColor = charcoalCard,
+                    contentColor = Color.White
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp)
+                    ) {
+                        CartPanelContent(
+                            cartItems = cartItems,
+                            subtotal = subtotal,
+                            orderDiscount = orderDiscount,
+                            grandTotal = grandTotal,
+                            tillNum = tillNum,
+                            paymentMethod = paymentMethod,
+                            tenders = tenders,
+                            remainingBalance = remainingBalance,
+                            uiState = uiState,
+                            showAllTransactions = showAllTransactions,
+                            emeraldAccent = emeraldAccent,
+                            viewModel = viewModel,
+                            onOpenTenderModal = { showTenderModal = true },
+                            onOpenConfirmDialog = { showCartBottomSheet = false; showConfirmDialog = true },
+                            onItemEdit = { selectedItemForEdit = it }
+                        )
                     }
                 }
             }
@@ -476,13 +473,13 @@ fun PosScreen(
                             FilterChip(
                                 selected = selectedTenderType == "MPESA_TILL",
                                 onClick = { selectedTenderType = "MPESA_TILL" },
-                                label = { Text("M-Pesa Till", maxLines = 1) },
+                                label = { Text("M-Pesa Till", maxLines = 1, softWrap = false) },
                                 modifier = Modifier.weight(1f)
                             )
                             FilterChip(
                                 selected = selectedTenderType == "CASH",
                                 onClick = { selectedTenderType = "CASH" },
-                                label = { Text("Cash", maxLines = 1) },
+                                label = { Text("Cash", maxLines = 1, softWrap = false) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -726,6 +723,9 @@ fun PosScreen(
                         Text("Paid Amount: ${BigDecimalFormatting.formatKes(lastCompletedSale?.paidTotal ?: lastCompletedSale?.totalAmount)}")
                         Text("Status: ${lastCompletedSale?.status ?: "COMPLETED"}")
                         Text("Payment Method: ${lastCompletedSale?.paymentMethod}")
+                        if (!tillNum.isNullOrBlank()) {
+                            Text("Till Number: $tillNum", style = MaterialTheme.typography.bodySmall)
+                        }
 
                         if (!lastCompletedSale?.tenders.isNullOrEmpty()) {
                             Spacer(modifier = Modifier.height(6.dp))
@@ -750,6 +750,194 @@ fun PosScreen(
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun CartPanelContent(
+    cartItems: List<CartItem>,
+    subtotal: BigDecimal,
+    orderDiscount: BigDecimal,
+    grandTotal: BigDecimal,
+    tillNum: String?,
+    paymentMethod: String,
+    tenders: List<TenderRequest>,
+    remainingBalance: BigDecimal,
+    uiState: PosUiState,
+    showAllTransactions: Boolean,
+    emeraldAccent: Color,
+    viewModel: PosViewModel,
+    onOpenTenderModal: () -> Unit,
+    onOpenConfirmDialog: () -> Unit,
+    onItemEdit: (CartItem) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Current Cart", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            if (cartItems.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { viewModel.parkSale() },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.Yellow)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Hold / Park", style = MaterialTheme.typography.labelSmall, color = Color.Yellow)
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (cartItems.isEmpty()) {
+            Box(modifier = Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                Text("Cart is empty.\nTap products to add.", style = MaterialTheme.typography.bodyMedium, color = Color.Gray, textAlign = TextAlign.Center)
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())
+            ) {
+                cartItems.forEach { item ->
+                    val lineTot = item.product.sellingPrice.multiply(item.quantity).setScale(2, RoundingMode.HALF_UP)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.product.name, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1)
+                            Text("${BigDecimalFormatting.formatKes(item.product.sellingPrice)}×${item.quantity} = ${BigDecimalFormatting.formatKes(lineTot)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 1)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            IconButton(onClick = { viewModel.decrementQuantity(item.product.id, item.unit) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Remove, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                            Surface(
+                                color = emeraldAccent.copy(alpha = 0.15f),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.clickable { onItemEdit(item) }
+                            ) {
+                                Text(
+                                    text = "${item.quantity}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = emeraldAccent,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            IconButton(onClick = { viewModel.incrementQuantity(item.product.id, item.unit) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Totals & Tenders Section
+        Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(color = Color.DarkGray)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Subtotal", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text(BigDecimalFormatting.formatKes(subtotal), style = MaterialTheme.typography.bodyMedium, color = Color.White)
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Discount", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text(BigDecimalFormatting.formatKes(orderDiscount), style = MaterialTheme.typography.bodyMedium, color = Color.Red)
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Grand Total", style = MaterialTheme.typography.titleSmall, color = emeraldAccent)
+            Text(BigDecimalFormatting.formatKes(grandTotal), style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
+        }
+
+        if ((paymentMethod == "MPESA" || paymentMethod == "SPLIT") && !tillNum.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text("Till Number: $tillNum", style = MaterialTheme.typography.bodySmall, color = emeraldAccent)
+        }
+
+        if (paymentMethod == "MPESA" && remainingBalance > BigDecimal.ZERO) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = emeraldAccent, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Waiting for Till payment (${BigDecimalFormatting.formatKes(remainingBalance)})...", style = MaterialTheme.typography.bodySmall, color = emeraldAccent, maxLines = 1)
+            }
+        }
+
+        if (tenders.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(color = Color.DarkGray)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("Tenders Added:", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+            tenders.forEachIndexed { idx, t ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "• ${t.tenderType}${if (t.mpesaReceiptCode != null) " (${t.mpesaReceiptCode})" else ""}: ${BigDecimalFormatting.formatKes(t.amount)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                    IconButton(onClick = { viewModel.removeTender(idx) }, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Remove Tender", tint = Color.Red, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Remaining Balance", style = MaterialTheme.typography.bodySmall, color = Color.Yellow)
+                Text(BigDecimalFormatting.formatKes(remainingBalance), style = MaterialTheme.typography.titleSmall, color = Color.Yellow)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("CASH" to "Cash", "MPESA" to "M-Pesa", "SPLIT" to "Split").forEach { (method, label) ->
+                FilterChip(
+                    selected = paymentMethod == method || (method == "SPLIT" && tenders.isNotEmpty()),
+                    onClick = {
+                        viewModel.setPaymentMethod(method)
+                        if (method == "MPESA" || method == "SPLIT") {
+                            viewModel.fetchUnmatchedMpesaTransactions(remainingBalance, showAllTransactions)
+                            onOpenTenderModal()
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Button(
+            onClick = onOpenConfirmDialog,
+            enabled = cartItems.isNotEmpty() && uiState !is PosUiState.Loading,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+        ) {
+            if (uiState is PosUiState.Loading) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+            } else {
+                Text("Complete Sale", style = MaterialTheme.typography.titleSmall)
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ import com.example.businessmanagement2.data.remote.BusinessApiService
 import com.example.businessmanagement2.data.remote.CreateBusinessRequest
 import com.example.businessmanagement2.data.remote.MpesaSettingsRequest
 import com.example.businessmanagement2.data.remote.UpdateBusinessRequest
+import com.google.gson.Gson
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -185,7 +186,15 @@ class BusinessRepository @Inject constructor(
                 businessDao.insertBusiness(entity)
                 Result.success(entity)
             } else {
-                Result.failure(Exception(response.body()?.message ?: "Failed to update M-Pesa settings"))
+                val errorMsg = response.errorBody()?.string()?.let { errorJson ->
+                    try {
+                        val parsed = Gson().fromJson(errorJson, Map::class.java)
+                        parsed["message"]?.toString()
+                    } catch (e: Exception) {
+                        null
+                    }
+                } ?: "Failed to update M-Pesa settings"
+                Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
             Result.failure(e)

@@ -90,12 +90,33 @@ fun DashboardScreen(
                     // Alerts
                     if (dash.alerts.isNotEmpty()) {
                         dash.alerts.forEach { alertMsg ->
+                            val isErrorOrWarning = alertMsg.contains("Error", ignoreCase = true) ||
+                                    alertMsg.contains("Failed", ignoreCase = true) ||
+                                    alertMsg.contains("Warning", ignoreCase = true)
+                            val isOffline = alertMsg.contains("Offline", ignoreCase = true)
+
+                            val cardBg = when {
+                                isErrorOrWarning -> Color.Red.copy(alpha = 0.15f)
+                                isOffline -> Color.Yellow.copy(alpha = 0.15f)
+                                else -> Color(0xFF252932)
+                            }
+                            val textColor = when {
+                                isErrorOrWarning -> Color.Red
+                                isOffline -> Color.Yellow
+                                else -> Color.LightGray
+                            }
+
                             Surface(
-                                color = if (alertMsg.contains("Offline")) Color.Yellow.copy(alpha = 0.15f) else Color.Red.copy(alpha = 0.15f),
+                                color = cardBg,
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                             ) {
-                                Text(alertMsg, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = if (alertMsg.contains("Offline")) Color.Yellow else Color.Red)
+                                Text(
+                                    text = alertMsg,
+                                    modifier = Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = textColor
+                                )
                             }
                         }
                     }

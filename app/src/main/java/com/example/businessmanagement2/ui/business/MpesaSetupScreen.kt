@@ -23,12 +23,18 @@ fun MpesaSetupScreen(
     val activeBusiness by viewModel.activeBusiness.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
 
+    LaunchedEffect(Unit) {
+        viewModel.resetUpdateState()
+    }
+
     var storeNumberInput by remember(activeBusiness) { mutableStateOf(activeBusiness?.mpesaStoreNumber ?: "") }
     var tillNumberInput by remember(activeBusiness) { mutableStateOf(activeBusiness?.mpesaTillNumber ?: activeBusiness?.tillNumber ?: "") }
 
     val graphiteBg = Color(0xFF0F1115)
     val charcoalCard = Color(0xFF1A1D24)
     val emeraldAccent = Color(0xFF10B981)
+
+    val isOwner = activeBusiness?.role == "OWNER"
 
     val status = activeBusiness?.mpesaC2bStatus ?: "NOT_CONFIGURED"
     val (statusLabel, statusColor) = when (status) {
@@ -95,6 +101,7 @@ fun MpesaSetupScreen(
                         supportingText = { Text("Used by Safaricom to link your Till; found on your Till certificate.", color = Color.Gray) },
                         singleLine = true,
                         maxLines = 1,
+                        enabled = isOwner,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -106,24 +113,44 @@ fun MpesaSetupScreen(
                         supportingText = { Text("The number customers dial to pay; shown on checkout & receipts.", color = Color.Gray) },
                         singleLine = true,
                         maxLines = 1,
+                        enabled = isOwner,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Button(
-                        onClick = {
-                            activeBusiness?.id?.let { bId ->
-                                viewModel.updateMpesaSettings(bId, storeNumberInput.trim(), tillNumberInput.trim())
+                    val errorMsg = (updateState as? BusinessUpdateState.Error)?.message
+                    if (errorMsg != null) {
+                        Text(
+                            text = errorMsg,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    if (!isOwner) {
+                        Text(
+                            text = "Only the shop owner can update M-Pesa settings.",
+                            color = Color.Yellow,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    if (isOwner) {
+                        Button(
+                            onClick = {
+                                activeBusiness?.id?.let { bId ->
+                                    viewModel.updateMpesaSettings(bId, storeNumberInput.trim(), tillNumberInput.trim())
+                                }
+                            },
+                            enabled = storeNumberInput.isNotBlank() && tillNumberInput.isNotBlank() && updateState !is BusinessUpdateState.Loading,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
+                        ) {
+                            if (updateState is BusinessUpdateState.Loading) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                            } else {
+                                Text("Save & Request Approval", style = MaterialTheme.typography.titleSmall)
                             }
-                        },
-                        enabled = storeNumberInput.isNotBlank() && tillNumberInput.isNotBlank() && updateState !is BusinessUpdateState.Loading,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)
-                    ) {
-                        if (updateState is BusinessUpdateState.Loading) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                        } else {
-                            Text("Save & Request Approval", style = MaterialTheme.typography.titleSmall)
                         }
                     }
                 }

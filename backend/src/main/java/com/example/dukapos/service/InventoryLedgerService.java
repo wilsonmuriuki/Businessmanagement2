@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -72,6 +73,16 @@ public class InventoryLedgerService {
 
         Product product = productRepository.findByIdAndBusinessId(request.getProductId(), businessId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
+
+        if (request.getClientOperationId() != null) {
+            Optional<StockMovement> existing = stockMovementRepository.findByClientOperationId(request.getClientOperationId());
+            if (existing.isPresent()) {
+                StockMovement m = existing.get();
+                User actor = userRepository.findById(userId).orElse(null);
+                String actorName = actor != null ? actor.getFullName() : "Unknown";
+                return mapToResponse(m, product.getName(), actorName, isOwner);
+            }
+        }
 
         BigDecimal baseDelta = unitConversionService.convertToBase(request.getQuantity(), request.getUnit(), product.getBaseUnit());
 

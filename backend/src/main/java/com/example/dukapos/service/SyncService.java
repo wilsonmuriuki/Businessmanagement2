@@ -17,6 +17,8 @@ import com.example.dukapos.security.MembershipGuard;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.*;
@@ -32,6 +34,7 @@ public class SyncService {
     private final MembershipGuard membershipGuard;
     private final PosCheckoutService posCheckoutService;
     private final InventoryLedgerService inventoryLedgerService;
+    private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public SyncService(SyncOperationLogRepository syncLogRepository,
@@ -40,7 +43,8 @@ public class SyncService {
                        StockMovementRepository stockMovementRepository,
                        MembershipGuard membershipGuard,
                        PosCheckoutService posCheckoutService,
-                       InventoryLedgerService inventoryLedgerService) {
+                       InventoryLedgerService inventoryLedgerService,
+                       TransactionTemplate transactionTemplate) {
         this.syncLogRepository = syncLogRepository;
         this.productRepository = productRepository;
         this.saleRepository = saleRepository;
@@ -48,9 +52,17 @@ public class SyncService {
         this.membershipGuard = membershipGuard;
         this.posCheckoutService = posCheckoutService;
         this.inventoryLedgerService = inventoryLedgerService;
+        this.transactionTemplate = transactionTemplate;
     }
 
-    @Transactional
+    private boolean isPermanentConflict(Throwable cause) {
+        if (cause instanceof ResponseStatusException) {
+            int code = ((ResponseStatusException) cause).getStatusCode().value();
+            return code == 400 || code == 404 || code == 409;
+        }
+        return cause instanceof IllegalArgumentException;
+    }
+
     public List<SyncOperationResult> pushSync(UUID businessId, UUID userId, SyncPushRequest request) {
         BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, null);
         List<SyncOperationResult> results = new ArrayList<>();
@@ -58,15 +70,26 @@ public class SyncService {
         if (request.getOperations() == null) return results;
 
         for (SyncOperationItem op : request.getOperations()) {
-            UUID opId = op.getOperationId();
-            Optional<SyncOperationLog> existingLog = syncLogRepository.findByClientOperationId(opId);
-            if (existingLog.isPresent()) {
-                SyncOperationLog log = existingLog.get();
-                results.add(new SyncOperationResult(opId, "DUPLICATE_REPLAY", "Operation already processed idempotently", log.getResultRefId(), Collections.emptyList()));
-                continue;
-            }
+            results.add(processSingleOperation(businessId, userId, op));
+        }
 
-            try {
+        return results;
+    }
+
+    public SyncOperationResult processSingleOperation(UUID businessId, UUID userId, SyncOperationItem op) {
+        UUID opId = op.getOperationId();
+        Optional<SyncOperationLog> existingLog = syncLogRepository.findByClientOperationId(opId);
+        if (existingLog.isPresent()) {
+            SyncOperationLog log = existingLog.get();
+            if ("APPLIED".equalsIgnoreCase(log.getStatus())) {
+                return new SyncOperationResult(opId, "DUPLICATE_REPLAY", "Operation already processed idempotently", log.getResultRefId(), Collections.emptyList());
+            } else {
+                return new SyncOperationResult(opId, log.getStatus() != null ? log.getStatus() : "CONFLICT", log.getDetailMessage() != null ? log.getDetailMessage() : "Operation previously failed or rejected", log.getResultRefId(), Collections.emptyList());
+            }
+        }
+
+        try {
+            return transactionTemplate.execute(status -> {
                 UUID resultRefId = null;
                 List<String> warnings = Collections.emptyList();
 
@@ -94,24 +117,32 @@ public class SyncService {
                 log.setResultRefId(resultRefId);
                 syncLogRepository.save(log);
 
-                results.add(new SyncOperationResult(opId, "APPLIED", "Successfully applied", resultRefId, warnings));
-            } catch (Exception e) {
-                SyncOperationLog log = new SyncOperationLog();
-                log.setBusinessId(businessId);
-                log.setClientOperationId(opId);
-                log.setOperationType(op.getOperationType());
-                log.setActorUserId(userId);
-                log.setStatus("CONFLICT");
-                log.setDetailMessage(e.getMessage());
-                syncLogRepository.save(log);
+                return new SyncOperationResult(opId, "APPLIED", "Successfully applied", resultRefId, warnings);
+            });
+        } catch (Exception e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
 
-                results.add(new SyncOperationResult(opId, "CONFLICT", e.getMessage(), null, Collections.emptyList()));
+            if (isPermanentConflict(cause)) {
+                transactionTemplate.execute(status -> {
+                    SyncOperationLog log = new SyncOperationLog();
+                    log.setBusinessId(businessId);
+                    log.setClientOperationId(opId);
+                    log.setOperationType(op.getOperationType());
+                    log.setActorUserId(userId);
+                    log.setStatus("CONFLICT");
+                    log.setDetailMessage(cause.getMessage());
+                    syncLogRepository.save(log);
+                    return null;
+                });
+                return new SyncOperationResult(opId, "CONFLICT", cause.getMessage(), null, Collections.emptyList());
+            } else {
+                // Temporary error (402, 403, 5xx, IllegalStateException, database lock error) -> NO log saved, item stays queued for retry
+                return new SyncOperationResult(opId, "RETRY_TEMPORARY_ERROR", "Temporary server/paywall error: " + cause.getMessage(), null, Collections.emptyList());
             }
         }
-
-        return results;
     }
 
+    @Transactional(readOnly = true)
     public SyncPullResponse pullSync(UUID businessId, UUID userId, Instant since, int limit) {
         BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, null);
         boolean isOwner = "OWNER".equals(membership.getRole());

@@ -112,7 +112,7 @@ fun AuthenticatedAppScaffold(
                     NavigationBarItem(
                         icon = { Icon(screen.icon, contentDescription = screen.title) },
                         label = { Text(screen.title) },
-                        selected = currentRoute == screen.route,
+                        selected = currentRoute == screen.route || (screen.route == BottomNavScreen.Inventory.route && currentRoute?.startsWith("inventory") == true),
                         onClick = {
                             if (currentRoute != screen.route) {
                                 navController.navigate(screen.route) {
@@ -137,15 +137,25 @@ fun AuthenticatedAppScaffold(
             composable(BottomNavScreen.Dashboard.route) {
                 DashboardScreen(
                     onNavigateToPos = { navController.navigate(BottomNavScreen.Pos.route) },
-                    onNavigateToInventory = { action -> navController.navigate(BottomNavScreen.Inventory.route) },
+                    onNavigateToInventory = { action -> navController.navigate("inventory?action=$action") },
                     onNavigateToAnalytics = { navController.navigate(BottomNavScreen.Analytics.route) },
                     onNavigateToScanner = { navController.navigate("barcode_scanner?mode=POS_LOOKUP") }
                 )
             }
-            composable(BottomNavScreen.Inventory.route) { backStackEntry ->
+            composable(
+                route = "inventory?action={action}&productId={productId}",
+                arguments = listOf(
+                    navArgument("action") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("productId") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { backStackEntry ->
                 val scannedBarcode = backStackEntry.savedStateHandle.get<String?>("scanned_barcode")
+                val action = backStackEntry.arguments?.getString("action")
+                val productId = backStackEntry.arguments?.getString("productId")
                 InventoryScreen(
                     scannedBarcode = scannedBarcode,
+                    initialAction = action,
+                    initialProductId = productId,
                     onNavigateToScanner = { mode -> navController.navigate("barcode_scanner?mode=$mode") },
                     onClearScannedBarcode = { backStackEntry.savedStateHandle.remove<String?>("scanned_barcode") }
                 )
@@ -158,7 +168,7 @@ fun AuthenticatedAppScaffold(
             }
             composable(BottomNavScreen.Analytics.route) {
                 AnalyticsScreen(
-                    onNavigateToReceiveStock = { productId -> navController.navigate(BottomNavScreen.Inventory.route) }
+                    onNavigateToReceiveStock = { productId -> navController.navigate("inventory?action=receive_stock&productId=$productId") }
                 )
             }
             composable(BottomNavScreen.More.route) {
@@ -184,12 +194,6 @@ fun AuthenticatedAppScaffold(
                 MpesaSetupScreen(
                     viewModel = businessViewModel,
                     onNavigateBack = { navController.popBackStack() }
-                )
-            }
-            composable("business_onboarding") {
-                BusinessOnboardingScreen(
-                    viewModel = businessViewModel,
-                    onNavigateToAcceptInvitation = { navController.navigate("accept_invitation") }
                 )
             }
             composable("team_management") {

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.businessmanagement2.data.local.entity.ProductEntity
 import com.example.businessmanagement2.data.repository.BusinessRepository
+import com.example.businessmanagement2.data.repository.InventoryRepository
 import com.example.businessmanagement2.data.repository.ProductRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,7 +17,8 @@ import javax.inject.Inject
 @HiltViewModel
 class ProductViewModel @Inject constructor(
     private val productRepository: ProductRepository,
-    private val businessRepository: BusinessRepository
+    private val businessRepository: BusinessRepository,
+    private val inventoryRepository: InventoryRepository
 ) : ViewModel() {
 
     val activeBusiness = businessRepository.activeBusinessFlow
@@ -25,6 +27,10 @@ class ProductViewModel @Inject constructor(
     val searchQuery = MutableStateFlow("")
     val selectedCategory = MutableStateFlow<String?>(null)
     val lowStockOnly = MutableStateFlow(false)
+
+    val allProducts: StateFlow<List<ProductEntity>> = activeBusiness.flatMapLatest { business ->
+        if (business == null) flowOf(emptyList()) else productRepository.getActiveProductsFlow(business.id)
+    }.stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = emptyList())
 
     val products: StateFlow<List<ProductEntity>> = combine(
         activeBusiness,
@@ -134,6 +140,36 @@ class ProductViewModel @Inject constructor(
                 refreshProducts(businessId)
             } else {
                 _uiState.value = ProductUiState.Error(result.exceptionOrNull()?.message ?: "Failed to archive product")
+            }
+        }
+    }
+
+    fun recordReceiveStock(
+        productId: String,
+        quantity: BigDecimal,
+        unit: String,
+        purchaseCost: BigDecimal?,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        val businessId = activeBusiness.value?.id ?: run {
+            onResult(false, "No active business")
+            return
+        }
+        viewModelScope.launch {
+            val result = inventoryRepository.recordMovement(
+                businessId = businessId,
+                productId = productId,
+                movementType = "STOCK_IN",
+                quantity = quantity,
+                unit = unit,
+                unitPurchaseCost = purchaseCost,
+                reason = "Receive stock"
+            )
+            if (result.isSuccess) {
+                refreshProducts(businessId)
+                onResult(true, null)
+            } else {
+                onResult(false, result.exceptionOrNull()?.message ?: "Failed to receive stock")
             }
         }
     }

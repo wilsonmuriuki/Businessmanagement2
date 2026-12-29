@@ -22,7 +22,8 @@ import com.example.businessmanagement2.util.QuantityUnit
 fun ProductCatalogScreen(
     viewModel: ProductViewModel = hiltViewModel(),
     onNavigateToAddProduct: () -> Unit,
-    onNavigateToEditProduct: (String) -> Unit
+    onNavigateToEditProduct: (String) -> Unit,
+    onNavigateToReceiveStock: (String) -> Unit = {}
 ) {
     val products by viewModel.products.collectAsState()
     val activeBusiness by viewModel.activeBusiness.collectAsState()
@@ -127,10 +128,17 @@ fun ProductCatalogScreen(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text("Stock: $formattedStock", style = MaterialTheme.typography.bodyMedium, color = if (isLowStock) MaterialTheme.colorScheme.error else emeraldAccent)
                             }
-                            Column(horizontalAlignment = Alignment.End) {
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(BigDecimalFormatting.formatKes(product.sellingPrice), style = MaterialTheme.typography.titleMedium, color = Color.White)
                                 if (activeBusiness?.role == "OWNER" && product.purchaseCost != null) {
                                     Text("Cost: ${BigDecimalFormatting.formatKes(product.purchaseCost)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                }
+                                OutlinedButton(
+                                    onClick = { onNavigateToReceiveStock(product.id) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text("Receive Stock", style = MaterialTheme.typography.labelSmall, color = emeraldAccent)
                                 }
                             }
                         }

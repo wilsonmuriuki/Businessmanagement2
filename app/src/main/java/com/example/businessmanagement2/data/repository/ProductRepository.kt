@@ -48,6 +48,13 @@ class ProductRepository @Inject constructor(
                                 }
                             }
                         } catch (ignored: Exception) {}
+                    } else if ("RECORD_STOCK_MOVEMENT" == op.operationType) {
+                        try {
+                            val mapType = object : TypeToken<Map<String, Any?>?>() {}.type
+                            val payload: Map<String, Any?>? = Gson().fromJson(op.payloadJson, mapType)
+                            val pId = payload?.get("productId") as? String
+                            if (pId != null) pendingProductIds.add(pId)
+                        } catch (ignored: Exception) {}
                     }
                 }
 

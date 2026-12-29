@@ -19,7 +19,8 @@ fun MoreScreen(
     onNavigateToTeamManagement: () -> Unit,
     onNavigateToAcceptInvitation: () -> Unit,
     onNavigateToSubscription: () -> Unit,
-    onNavigateToMpesaSetup: () -> Unit
+    onNavigateToMpesaSetup: () -> Unit,
+    onNavigateToTransactions: () -> Unit
 ) {
     var unsyncedCount by remember { mutableStateOf(0) }
     var showLogoutWarningDialog by remember { mutableStateOf(false) }
@@ -34,7 +35,15 @@ fun MoreScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text("Settings & More", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Button(
+                onClick = onNavigateToTransactions,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Transactions & Receipts History")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onNavigateToProfileSwitcher,
@@ -42,15 +51,15 @@ fun MoreScreen(
             ) {
                 Text("Shop Profile & Switcher")
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onNavigateToMpesaSetup,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("M-Pesa Setup (Store vs Till)")
+                Text("M-Pesa Setup")
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onNavigateToSubscription,
@@ -58,7 +67,7 @@ fun MoreScreen(
             ) {
                 Text("Subscription & Billing")
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onNavigateToTeamManagement,
@@ -66,7 +75,7 @@ fun MoreScreen(
             ) {
                 Text("Team Management")
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onNavigateToAcceptInvitation,
@@ -74,7 +83,7 @@ fun MoreScreen(
             ) {
                 Text("Accept Shop Invitation")
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onNavigateToOnboarding,
@@ -82,7 +91,7 @@ fun MoreScreen(
             ) {
                 Text("Register New Shop")
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = {

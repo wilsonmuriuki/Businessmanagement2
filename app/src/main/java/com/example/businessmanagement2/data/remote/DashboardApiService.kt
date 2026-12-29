@@ -17,7 +17,8 @@ data class TransactionSummaryDto(
     val id: String,
     val receiptNumber: String,
     val totalAmount: BigDecimal,
-    val createdAt: String
+    val createdAt: String,
+    val mpesaCodes: List<String>? = null
 )
 
 data class DashboardDto(

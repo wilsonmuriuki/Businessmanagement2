@@ -26,6 +26,10 @@ class AuthRepository @Inject constructor(
 
     suspend fun getTotalUnsyncedCount(): Int = syncDao.getTotalUnsyncedCount()
 
+    suspend fun isInactiveForFiveHours(): Boolean = tokenStorage.isInactiveForFiveHours()
+
+    suspend fun updateActivityTimestamp() = tokenStorage.updateLastActivityTimestamp()
+
     init {
         CoroutineScope(Dispatchers.IO).launch {
             verifyAndRefreshSession()

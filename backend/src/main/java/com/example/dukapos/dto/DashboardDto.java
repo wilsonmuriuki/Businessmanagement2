@@ -63,17 +63,20 @@ public class DashboardDto {
         private String receiptNumber;
         private BigDecimal totalAmount;
         private String createdAt;
+        private List<String> mpesaCodes;
 
-        public TransactionSummaryDto(String id, String receiptNumber, BigDecimal totalAmount, String createdAt) {
+        public TransactionSummaryDto(String id, String receiptNumber, BigDecimal totalAmount, String createdAt, List<String> mpesaCodes) {
             this.id = id;
             this.receiptNumber = receiptNumber;
             this.totalAmount = totalAmount;
             this.createdAt = createdAt;
+            this.mpesaCodes = mpesaCodes;
         }
 
         public String getId() { return id; }
         public String getReceiptNumber() { return receiptNumber; }
         public BigDecimal getTotalAmount() { return totalAmount; }
         public String getCreatedAt() { return createdAt; }
+        public List<String> getMpesaCodes() { return mpesaCodes; }
     }
 }

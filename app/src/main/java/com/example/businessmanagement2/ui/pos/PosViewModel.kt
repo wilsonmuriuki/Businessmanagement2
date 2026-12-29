@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.businessmanagement2.data.local.dao.ProductDao
 import com.example.businessmanagement2.data.local.dao.SaleDao
 import com.example.businessmanagement2.data.local.entity.ProductEntity
+import com.example.businessmanagement2.data.local.entity.ReceiptTenderEntity
 import com.example.businessmanagement2.data.local.entity.SaleEntity
 import com.example.businessmanagement2.data.local.entity.SaleItemEntity
 import com.example.businessmanagement2.data.remote.MpesaTransactionDto
@@ -44,6 +45,17 @@ class PosViewModel @Inject constructor(
     val parkedSales: StateFlow<List<SaleEntity>> = activeBusiness.flatMapLatest { b ->
         if (b == null) flowOf(emptyList()) else saleDao.getParkedSalesFlow(b.id)
     }.stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val allLocalSales: StateFlow<List<SaleEntity>> = activeBusiness.flatMapLatest { b ->
+        if (b == null) flowOf(emptyList()) else saleDao.getSalesFlow(b.id)
+    }.stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = emptyList())
+
+    suspend fun getSaleDetails(saleId: String): Pair<List<SaleItemEntity>, List<ReceiptTenderEntity>> {
+        val items = saleDao.getSaleItems(saleId)
+        val tenders = saleDao.getSaleTenders(saleId)
+        return items to tenders
+    }
 
     val searchQuery = MutableStateFlow("")
 

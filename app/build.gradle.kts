@@ -56,6 +56,9 @@ dependencies {
     implementation("androidx.hilt:hilt-work:1.2.0")
     ksp("androidx.hilt:hilt-compiler:1.2.0")
 
+    // Biometric & Device Credential Auth
+    implementation("androidx.biometric:biometric:1.1.0")
+
     // CameraX & ML Kit Barcode
     implementation("androidx.camera:camera-core:1.4.0")
     implementation("androidx.camera:camera-camera2:1.4.0")

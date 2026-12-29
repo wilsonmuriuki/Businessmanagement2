@@ -3,12 +3,14 @@ package com.example.dukapos.service;
 import com.example.dukapos.dto.DashboardDto;
 import com.example.dukapos.model.BusinessMembership;
 import com.example.dukapos.model.Product;
+import com.example.dukapos.model.ReceiptTender;
 import com.example.dukapos.model.Sale;
 import com.example.dukapos.repository.ProductRepository;
 import com.example.dukapos.repository.SaleRepository;
 import com.example.dukapos.security.MembershipGuard;
 import com.example.dukapos.security.SubscriptionAccessGuard;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -36,6 +38,7 @@ public class DashboardService {
         this.productRepository = productRepository;
     }
 
+    @Transactional(readOnly = true)
     public DashboardDto getDashboard(UUID businessId, UUID userId) {
         BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, null);
         subscriptionAccessGuard.verifyReadAccess(businessId);
@@ -97,12 +100,20 @@ public class DashboardService {
                     return bTime.compareTo(aTime);
                 })
                 .limit(5)
-                .map(s -> new DashboardDto.TransactionSummaryDto(
-                        s.getId().toString(),
-                        s.getReceiptNumber() != null ? s.getReceiptNumber() : "RCP-0000",
-                        s.getTotalAmount() != null ? s.getTotalAmount() : BigDecimal.ZERO,
-                        s.getSoldAt() != null ? s.getSoldAt().toString() : (s.getCreatedAt() != null ? s.getCreatedAt().toString() : Instant.now().toString())
-                ))
+                .map(s -> {
+                    List<String> codes = s.getTenders() != null ? s.getTenders().stream()
+                            .map(ReceiptTender::getMpesaReceiptCode)
+                            .filter(c -> c != null && !c.isBlank())
+                            .distinct()
+                            .collect(Collectors.toList()) : Collections.emptyList();
+                    return new DashboardDto.TransactionSummaryDto(
+                            s.getId().toString(),
+                            s.getReceiptNumber() != null ? s.getReceiptNumber() : "RCP-0000",
+                            s.getTotalAmount() != null ? s.getTotalAmount() : BigDecimal.ZERO,
+                            s.getSoldAt() != null ? s.getSoldAt().toString() : (s.getCreatedAt() != null ? s.getCreatedAt().toString() : Instant.now().toString()),
+                            codes
+                    );
+                })
                 .collect(Collectors.toList());
 
         return new DashboardDto(

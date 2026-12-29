@@ -27,8 +27,38 @@ class AuthViewModel @Inject constructor(
             initialValue = AuthState.Loading
         )
 
+    private val _isLockedOffline = MutableStateFlow(false)
+    val isLockedOffline: StateFlow<Boolean> = _isLockedOffline.asStateFlow()
+
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    fun checkInactivity(isOnline: Boolean) {
+        viewModelScope.launch {
+            if (authRepository.isInactiveForFiveHours()) {
+                if (isOnline) {
+                    authRepository.logout()
+                } else {
+                    _isLockedOffline.value = true
+                }
+            } else {
+                authRepository.updateActivityTimestamp()
+            }
+        }
+    }
+
+    fun updateActivity() {
+        viewModelScope.launch {
+            authRepository.updateActivityTimestamp()
+        }
+    }
+
+    fun unlockOffline() {
+        _isLockedOffline.value = false
+        viewModelScope.launch {
+            authRepository.updateActivityTimestamp()
+        }
+    }
 
     fun login(email: String, password: String) {
         viewModelScope.launch {
@@ -109,6 +139,7 @@ class AuthViewModel @Inject constructor(
     fun logout() {
         viewModelScope.launch {
             authRepository.logout()
+            _isLockedOffline.value = false
             _uiState.value = AuthUiState.Idle
         }
     }

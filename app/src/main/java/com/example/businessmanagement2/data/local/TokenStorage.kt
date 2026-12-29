@@ -22,6 +22,7 @@ class TokenStorage @Inject constructor(@ApplicationContext private val context: 
         val ACCESS_TOKEN = stringPreferencesKey("access_token")
         val REFRESH_TOKEN = stringPreferencesKey("refresh_token")
         val ACTIVE_BUSINESS_ID = stringPreferencesKey("active_business_id")
+        val LAST_ACTIVITY_TIMESTAMP = stringPreferencesKey("last_activity_timestamp")
     }
 
     @Volatile
@@ -34,6 +35,10 @@ class TokenStorage @Inject constructor(@ApplicationContext private val context: 
 
     @Volatile
     var cachedActiveBusinessId: String? = null
+        private set
+
+    @Volatile
+    var cachedLastActivityTimestamp: Long = 0L
         private set
 
     val accessTokenFlow: Flow<String?> = context.dataStore.data
@@ -57,13 +62,36 @@ class TokenStorage @Inject constructor(@ApplicationContext private val context: 
             id
         }
 
+    val lastActivityTimestampFlow: Flow<Long> = context.dataStore.data
+        .map { preferences ->
+            val ts = preferences[PreferencesKeys.LAST_ACTIVITY_TIMESTAMP]?.toLongOrNull() ?: 0L
+            cachedLastActivityTimestamp = ts
+            ts
+        }
+
     suspend fun getActiveBusinessId(): String? {
         return cachedActiveBusinessId ?: activeBusinessIdFlow.first()
+    }
+
+    suspend fun updateLastActivityTimestamp(timestamp: Long = System.currentTimeMillis()) {
+        cachedLastActivityTimestamp = timestamp
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.LAST_ACTIVITY_TIMESTAMP] = timestamp.toString()
+        }
+    }
+
+    fun isInactiveForFiveHours(currentTimeMillis: Long = System.currentTimeMillis(), clockOffsetMillis: Long = 0L): Boolean {
+        if (cachedLastActivityTimestamp == 0L) return false
+        val effectiveTime = currentTimeMillis + clockOffsetMillis
+        val duration = effectiveTime - cachedLastActivityTimestamp
+        val fiveHoursMillis = 5 * 3600 * 1000L
+        return duration >= fiveHoursMillis
     }
 
     suspend fun saveTokens(accessToken: String, refreshToken: String) {
         cachedAccessToken = accessToken
         cachedRefreshToken = refreshToken
+        updateLastActivityTimestamp()
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.ACCESS_TOKEN] = accessToken
             preferences[PreferencesKeys.REFRESH_TOKEN] = refreshToken
@@ -88,10 +116,12 @@ class TokenStorage @Inject constructor(@ApplicationContext private val context: 
         cachedAccessToken = null
         cachedRefreshToken = null
         cachedActiveBusinessId = null
+        cachedLastActivityTimestamp = 0L
         context.dataStore.edit { preferences ->
             preferences.remove(PreferencesKeys.ACCESS_TOKEN)
             preferences.remove(PreferencesKeys.REFRESH_TOKEN)
             preferences.remove(PreferencesKeys.ACTIVE_BUSINESS_ID)
+            preferences.remove(PreferencesKeys.LAST_ACTIVITY_TIMESTAMP)
         }
     }
 }

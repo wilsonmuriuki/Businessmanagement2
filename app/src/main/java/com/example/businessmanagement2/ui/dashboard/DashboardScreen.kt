@@ -204,7 +204,7 @@ fun DashboardScreen(
                                 title = "Add Stock",
                                 icon = Icons.Default.AddCircle,
                                 modifier = Modifier.weight(1f),
-                                onClick = { onNavigateToInventory("stock_in") }
+                                onClick = { onNavigateToInventory("catalog") }
                             )
                         }
                     }
@@ -233,6 +233,13 @@ fun DashboardScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Color.Gray
                                         )
+                                        if (!tx.mpesaCodes.isNullOrEmpty()) {
+                                            Text(
+                                                text = "M-Pesa: ${tx.mpesaCodes.joinToString(", ")}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = emeraldAccent
+                                            )
+                                        }
                                     }
                                     Text(BigDecimalFormatting.formatKes(tx.totalAmount), style = MaterialTheme.typography.titleMedium, color = emeraldAccent)
                                 }
@@ -246,20 +253,39 @@ fun DashboardScreen(
 }
 
 private fun formatLocalTransactionTime(isoStr: String): String {
+    val date = parseIsoTimestamp(isoStr) ?: return isoStr.take(16).replace("T", " ")
+    val outputFmt = SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH)
+    outputFmt.timeZone = TimeZone.getDefault()
+    return outputFmt.format(date)
+}
+
+private fun parseIsoTimestamp(isoStr: String): Date? {
+    if (isoStr.isBlank()) return null
     return try {
-        val cleanIso = if (isoStr.contains(".")) isoStr.substringBefore(".") + "Z" else isoStr
-        val inputFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
-        inputFmt.timeZone = TimeZone.getTimeZone("UTC")
-        val date = inputFmt.parse(cleanIso.replace("Z", ""))
-        if (date != null) {
-            val outputFmt = SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH)
-            outputFmt.timeZone = TimeZone.getDefault()
-            outputFmt.format(date)
+        val normalized = if (isoStr.contains(".")) {
+            val parts = isoStr.split(".")
+            val datePart = parts[0]
+            val rest = parts[1]
+            val tzChar = rest.find { it == 'Z' || it == '+' || it == '-' } ?: 'Z'
+            val fracNumStr = rest.takeWhile { it.isDigit() }
+            val millisStr = if (fracNumStr.length >= 3) fracNumStr.substring(0, 3) else fracNumStr.padEnd(3, '0')
+            "$datePart.$millisStr$tzChar"
         } else {
-            isoStr.take(16).replace("T", " ")
+            isoStr
         }
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        fmt.parse(normalized)
     } catch (e: Exception) {
-        isoStr.take(16).replace("T", " ")
+        try {
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            fmt.parse(isoStr.replace(Regex("\\.\\d+"), ""))
+        } catch (ex: Exception) {
+            null
+        }
     }
 }
 

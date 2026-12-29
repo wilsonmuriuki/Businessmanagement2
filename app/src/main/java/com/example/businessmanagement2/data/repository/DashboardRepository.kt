@@ -84,7 +84,9 @@ class DashboardRepository @Inject constructor(
             }
 
             val recent = weeklySales.take(5).map { s ->
-                TransactionSummaryDto(s.id, s.receiptNumber, s.totalAmount, s.soldAt)
+                val tenders = saleDao.getSaleTenders(s.id)
+                val codes = tenders.mapNotNull { it.mpesaReceiptCode }.filter { it.isNotBlank() }.distinct()
+                TransactionSummaryDto(s.id, s.receiptNumber, s.totalAmount, s.soldAt, codes)
             }
 
             val fallbackDto = DashboardDto(

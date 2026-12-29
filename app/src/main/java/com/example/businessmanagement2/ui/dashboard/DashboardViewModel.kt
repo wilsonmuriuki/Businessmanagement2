@@ -42,6 +42,19 @@ class DashboardViewModel @Inject constructor(
             }
         }
     }
+
+    fun retrySync() {
+        viewModelScope.launch {
+            _uiState.value = DashboardUiState.Loading
+            val bId = activeBusiness.value?.id
+            if (bId != null) {
+                try {
+                    dashboardRepository.syncNow(bId)
+                } catch (ignored: Exception) {}
+            }
+            loadDashboard()
+        }
+    }
 }
 
 sealed interface DashboardUiState {

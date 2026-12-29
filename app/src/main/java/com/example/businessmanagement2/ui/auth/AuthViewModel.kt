@@ -138,9 +138,9 @@ class AuthViewModel @Inject constructor(
 
     fun logout() {
         viewModelScope.launch {
-            authRepository.logout()
-            _isLockedOffline.value = false
             _uiState.value = AuthUiState.Idle
+            _isLockedOffline.value = false
+            authRepository.logout()
         }
     }
 

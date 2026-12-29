@@ -1,5 +1,7 @@
 package com.example.businessmanagement2.data.repository
 
+import androidx.room.withTransaction
+import com.example.businessmanagement2.data.local.AppDatabase
 import com.example.businessmanagement2.data.local.TokenStorage
 import com.example.businessmanagement2.data.local.dao.ProductDao
 import com.example.businessmanagement2.data.local.dao.SyncDao
@@ -8,7 +10,10 @@ import com.example.businessmanagement2.data.remote.*
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.Flow
+import java.io.IOException
 import java.math.BigDecimal
+import java.text.SimpleDateFormat
+import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,6 +22,8 @@ class ProductRepository @Inject constructor(
     private val productApiService: ProductApiService,
     private val productDao: ProductDao,
     private val syncDao: SyncDao,
+    private val appDatabase: AppDatabase,
+    private val syncManager: SyncManager,
     private val tokenStorage: TokenStorage
 ) {
     fun getActiveProductsFlow(businessId: String): Flow<List<ProductEntity>> =
@@ -48,11 +55,11 @@ class ProductRepository @Inject constructor(
                                 }
                             }
                         } catch (ignored: Exception) {}
-                    } else if ("RECORD_STOCK_MOVEMENT" == op.operationType) {
+                    } else if ("RECORD_STOCK_MOVEMENT" == op.operationType || "CREATE_PRODUCT" == op.operationType) {
                         try {
                             val mapType = object : TypeToken<Map<String, Any?>?>() {}.type
                             val payload: Map<String, Any?>? = Gson().fromJson(op.payloadJson, mapType)
-                            val pId = payload?.get("productId") as? String
+                            val pId = payload?.get("productId") as? String ?: payload?.get("id") as? String
                             if (pId != null) pendingProductIds.add(pId)
                         } catch (ignored: Exception) {}
                     }
@@ -102,6 +109,7 @@ class ProductRepository @Inject constructor(
         initialStock: BigDecimal,
         minStockThreshold: BigDecimal
     ): Result<ProductEntity> {
+        val clientOperationId = UUID.randomUUID().toString()
         return try {
             val request = CreateProductRequest(name, category, barcode, baseUnit, sellingPrice, purchaseCost, initialStock, minStockThreshold)
             val response = productApiService.createProduct(businessId, request)
@@ -124,7 +132,46 @@ class ProductRepository @Inject constructor(
                 productDao.insertProduct(entity)
                 Result.success(entity)
             } else {
-                Result.failure(Exception(response.body()?.message ?: "Failed to create product"))
+                val errorMsg = response.body()?.message ?: response.errorBody()?.string() ?: "Failed to create product"
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: IOException) {
+            try {
+                val productId = UUID.randomUUID().toString()
+                val nowStr = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
+                val entity = ProductEntity(
+                    id = productId,
+                    businessId = businessId,
+                    name = name,
+                    category = category,
+                    barcode = barcode,
+                    baseUnit = baseUnit,
+                    sellingPrice = sellingPrice,
+                    purchaseCost = purchaseCost,
+                    currentStock = initialStock,
+                    minStockThreshold = minStockThreshold,
+                    isArchived = false,
+                    updatedAt = nowStr
+                )
+                appDatabase.withTransaction {
+                    productDao.insertProduct(entity)
+                    val payload = mapOf(
+                        "id" to productId,
+                        "name" to name,
+                        "category" to category,
+                        "barcode" to barcode,
+                        "baseUnit" to baseUnit,
+                        "sellingPrice" to sellingPrice.toPlainString(),
+                        "purchaseCost" to purchaseCost?.toPlainString(),
+                        "initialStock" to initialStock.toPlainString(),
+                        "minStockThreshold" to minStockThreshold.toPlainString(),
+                        "clientOperationId" to clientOperationId
+                    )
+                    syncManager.enqueueOperation(businessId, "CREATE_PRODUCT", payload)
+                }
+                Result.success(entity)
+            } catch (inner: Exception) {
+                Result.failure(inner)
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -164,24 +211,26 @@ class ProductRepository @Inject constructor(
                 productDao.insertProduct(entity)
                 Result.success(entity)
             } else {
-                Result.failure(Exception(response.body()?.message ?: "Failed to update product"))
+                val errorMsg = response.body()?.message ?: response.errorBody()?.string() ?: "Failed to update product"
+                Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun archiveProduct(businessId: String, productId: String): Result<Unit> {
+    suspend fun archiveProduct(businessId: String, productId: String): Result<Boolean> {
         return try {
             val response = productApiService.archiveProduct(businessId, productId)
             if (response.isSuccessful && response.body()?.success == true) {
-                val existing = productDao.getProductById(productId)
-                if (existing != null) {
-                    productDao.insertProduct(existing.copy(isArchived = true))
+                val product = productDao.getProductById(productId)
+                if (product != null) {
+                    productDao.insertProduct(product.copy(isArchived = true))
                 }
-                Result.success(Unit)
+                Result.success(true)
             } else {
-                Result.failure(Exception(response.body()?.message ?: "Failed to archive product"))
+                val errorMsg = response.body()?.message ?: response.errorBody()?.string() ?: "Failed to archive product"
+                Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
             Result.failure(e)

@@ -73,7 +73,7 @@ fun MoreScreen(
                 onClick = onNavigateToTeamManagement,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Team Management")
+                Text("Team Management (Coming soon)")
             }
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -81,7 +81,7 @@ fun MoreScreen(
                 onClick = onNavigateToAcceptInvitation,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Accept Shop Invitation")
+                Text("Accept Shop Invitation (Coming soon)")
             }
             Spacer(modifier = Modifier.height(12.dp))
 

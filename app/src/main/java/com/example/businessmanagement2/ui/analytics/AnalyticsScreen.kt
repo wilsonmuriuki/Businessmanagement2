@@ -14,7 +14,6 @@ import com.example.businessmanagement2.util.BigDecimalFormatting
 import com.example.businessmanagement2.util.QuantityUnit
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.util.Locale
 
 @Composable
 fun AnalyticsScreen(
@@ -139,10 +138,9 @@ fun AnalyticsScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Closing Summary: Cash Drawer vs M-Pesa Till Total
-                    val salesEntities by viewModel.salesFlow.collectAsState()
-                    val cashSalesTotal = salesEntities.filter { it.paymentMethod.contains("CASH", ignoreCase = true) }.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
-                    val mpesaSalesTotal = salesEntities.filter { it.paymentMethod.contains("MPESA", ignoreCase = true) || it.paymentMethod.contains("TILL", ignoreCase = true) }.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
+                    // Closing Summary: Cash Drawer vs M-Pesa Till Total (reactive from tendersFlow)
+                    val cashSalesTotal by viewModel.cashDrawerTotal.collectAsState()
+                    val mpesaSalesTotal by viewModel.mpesaTillTotal.collectAsState()
 
                     Card(
                         colors = CardDefaults.cardColors(containerColor = charcoalCard),

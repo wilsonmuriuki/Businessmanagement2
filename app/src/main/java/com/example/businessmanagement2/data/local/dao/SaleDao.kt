@@ -29,6 +29,9 @@ interface SaleDao {
     @Query("SELECT * FROM receipt_tenders WHERE businessId = :businessId")
     suspend fun getTendersForBusiness(businessId: String): List<ReceiptTenderEntity>
 
+    @Query("SELECT * FROM receipt_tenders WHERE businessId = :businessId")
+    fun getTendersFlow(businessId: String): Flow<List<ReceiptTenderEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSale(sale: SaleEntity)
 

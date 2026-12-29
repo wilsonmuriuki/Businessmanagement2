@@ -1,5 +1,6 @@
 package com.example.businessmanagement2.ui.dashboard
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,10 +15,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.businessmanagement2.util.BigDecimalFormatting
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
+import com.example.businessmanagement2.util.TimeFormatting
 
 @Composable
 fun DashboardScreen(
@@ -117,7 +115,16 @@ fun DashboardScreen(
                             Surface(
                                 color = cardBg,
                                 shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                                    .let { mod ->
+                                        if (alertMsg.contains("Sync Now", ignoreCase = true)) {
+                                            mod.clickable { viewModel.retrySync() }
+                                        } else {
+                                            mod
+                                        }
+                                    }
                             ) {
                                 Text(
                                     text = alertMsg,
@@ -229,7 +236,7 @@ fun DashboardScreen(
                                     Column {
                                         Text(tx.receiptNumber, style = MaterialTheme.typography.titleSmall, color = Color.White)
                                         Text(
-                                            formatLocalTransactionTime(tx.createdAt),
+                                            TimeFormatting.formatLocalTransactionTime(tx.createdAt),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Color.Gray
                                         )
@@ -248,43 +255,6 @@ fun DashboardScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-private fun formatLocalTransactionTime(isoStr: String): String {
-    val date = parseIsoTimestamp(isoStr) ?: return isoStr.take(16).replace("T", " ")
-    val outputFmt = SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH)
-    outputFmt.timeZone = TimeZone.getDefault()
-    return outputFmt.format(date)
-}
-
-private fun parseIsoTimestamp(isoStr: String): Date? {
-    if (isoStr.isBlank()) return null
-    return try {
-        val normalized = if (isoStr.contains(".")) {
-            val parts = isoStr.split(".")
-            val datePart = parts[0]
-            val rest = parts[1]
-            val tzChar = rest.find { it == 'Z' || it == '+' || it == '-' } ?: 'Z'
-            val fracNumStr = rest.takeWhile { it.isDigit() }
-            val millisStr = if (fracNumStr.length >= 3) fracNumStr.substring(0, 3) else fracNumStr.padEnd(3, '0')
-            "$datePart.$millisStr$tzChar"
-        } else {
-            isoStr
-        }
-        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        fmt.parse(normalized)
-    } catch (e: Exception) {
-        try {
-            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
-            fmt.parse(isoStr.replace(Regex("\\.\\d+"), ""))
-        } catch (ex: Exception) {
-            null
         }
     }
 }

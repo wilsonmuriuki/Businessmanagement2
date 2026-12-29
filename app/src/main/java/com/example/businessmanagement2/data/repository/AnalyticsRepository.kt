@@ -3,7 +3,9 @@ package com.example.businessmanagement2.data.repository
 import com.example.businessmanagement2.data.local.TokenStorage
 import com.example.businessmanagement2.data.local.dao.ProductDao
 import com.example.businessmanagement2.data.local.dao.SaleDao
+import com.example.businessmanagement2.data.local.entity.ReceiptTenderEntity
 import com.example.businessmanagement2.data.remote.*
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -20,6 +22,8 @@ class AnalyticsRepository @Inject constructor(
     private val tokenStorage: TokenStorage
 ) {
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+
+    fun getTendersFlow(businessId: String): Flow<List<ReceiptTenderEntity>> = saleDao.getTendersFlow(businessId)
 
     suspend fun getSalesAnalytics(granularity: String, days: Int): Result<SalesAnalyticsDto> {
         val businessId = tokenStorage.cachedActiveBusinessId ?: tokenStorage.activeBusinessIdFlow.first()
@@ -54,9 +58,9 @@ class AnalyticsRepository @Inject constructor(
             val totalRev = filteredSales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.totalAmount) }
             val totalProfit = filteredSales.fold(BigDecimal.ZERO) { acc, s -> acc.add(s.grossProfit ?: BigDecimal.ZERO) }
             val margin = if (totalRev > BigDecimal.ZERO) {
-                totalProfit.divide(totalRev, 4, RoundingMode.HALF_UP).multiply(BigDecimal(100))
+                totalProfit.divide(totalRev, 4, RoundingMode.HALF_UP).multiply(BigDecimal(100)).setScale(1, RoundingMode.HALF_UP)
             } else {
-                BigDecimal.ZERO
+                BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP)
             }
 
             val fallback = SalesAnalyticsDto(
@@ -120,7 +124,7 @@ class AnalyticsRepository @Inject constructor(
                     val newRev = existing.revenue.add(item.lineTotal)
                     val lineProf = item.lineProfit ?: BigDecimal.ZERO
                     val newProfit = (existing.totalProfit ?: BigDecimal.ZERO).add(lineProf)
-                    val margin = if (newRev > BigDecimal.ZERO) newProfit.divide(newRev, 4, RoundingMode.HALF_UP).multiply(BigDecimal(100)) else BigDecimal.ZERO
+                    val margin = if (newRev > BigDecimal.ZERO) newProfit.divide(newRev, 4, RoundingMode.HALF_UP).multiply(BigDecimal(100)).setScale(1, RoundingMode.HALF_UP) else BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP)
 
                     productMap[item.productId] = ProductPerformanceItemDto(
                         productId = item.productId,

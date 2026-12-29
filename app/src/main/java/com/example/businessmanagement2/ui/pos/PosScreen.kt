@@ -792,6 +792,9 @@ fun PosScreen(
                 confirmButton = {
                     Button(onClick = {
                         showConfirmDialog = false
+                        if (paymentMethod == "SPLIT" && tenders.isEmpty()) {
+                            return@Button
+                        }
                         viewModel.completeSale()
                     }, colors = ButtonDefaults.buttonColors(containerColor = emeraldAccent)) {
                         Text("Confirm & Complete")

@@ -25,6 +25,7 @@ import com.example.businessmanagement2.data.local.entity.SaleEntity
 import com.example.businessmanagement2.data.local.entity.SaleItemEntity
 import com.example.businessmanagement2.ui.pos.PosViewModel
 import com.example.businessmanagement2.util.BigDecimalFormatting
+import com.example.businessmanagement2.util.TimeFormatting
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -47,16 +48,10 @@ fun TransactionsScreen(
     val charcoalCard = Color(0xFF1A1D24)
     val emeraldAccent = Color(0xFF10B981)
 
-    val dateFormatIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
     val dateHeaderFormat = SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH).apply {
         timeZone = TimeZone.getDefault()
     }
     val dateKeyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        timeZone = TimeZone.getDefault()
-    }
-    val timeOnlyFormat = SimpleDateFormat("HH:mm", Locale.ENGLISH).apply {
         timeZone = TimeZone.getDefault()
     }
 
@@ -66,7 +61,7 @@ fun TransactionsScreen(
         } else {
             allSales.filter { sale ->
                 try {
-                    val d = dateFormatIso.parse(sale.soldAt)
+                    val d = TimeFormatting.parseIsoTimestamp(sale.soldAt)
                     if (d != null) dateKeyFormat.format(d) == selectedFilterDate else false
                 } catch (e: Exception) {
                     false
@@ -82,7 +77,7 @@ fun TransactionsScreen(
     val groupedSales = remember(pagedSales) {
         pagedSales.groupBy { sale ->
             try {
-                val d = dateFormatIso.parse(sale.soldAt)
+                val d = TimeFormatting.parseIsoTimestamp(sale.soldAt)
                 if (d != null) dateHeaderFormat.format(d) else "Other"
             } catch (e: Exception) {
                 "Other"
@@ -175,12 +170,7 @@ fun TransactionsScreen(
                         }
 
                         items(salesInGroup) { sale ->
-                            val timeStr = try {
-                                val d = dateFormatIso.parse(sale.soldAt)
-                                if (d != null) timeOnlyFormat.format(d) else ""
-                            } catch (e: Exception) {
-                                ""
-                            }
+                            val timeStr = TimeFormatting.formatLocalTransactionTime(sale.soldAt)
 
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = charcoalCard),

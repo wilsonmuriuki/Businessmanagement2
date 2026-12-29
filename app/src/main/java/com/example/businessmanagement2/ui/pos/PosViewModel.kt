@@ -357,6 +357,11 @@ class PosViewModel @Inject constructor(
         val grandTotal = subtotal.subtract(_orderDiscount.value).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)
         val paidTotal = _tenders.value.fold(BigDecimal.ZERO) { acc, t -> acc.add(t.amount) }.setScale(2, RoundingMode.HALF_UP)
 
+        if (_paymentMethod.value == "SPLIT" && _tenders.value.isEmpty()) {
+            _uiState.value = PosUiState.Error("Split payment requires valid tenders matching cart total.")
+            return
+        }
+
         if (_tenders.value.isNotEmpty() && paidTotal.compareTo(grandTotal) < 0) {
             val needed = grandTotal.subtract(paidTotal)
             _uiState.value = PosUiState.Error("Collect ${BigDecimalFormatting.formatKes(needed)} more to complete sale")

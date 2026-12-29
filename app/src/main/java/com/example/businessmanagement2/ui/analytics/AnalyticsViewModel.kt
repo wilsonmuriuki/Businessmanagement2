@@ -2,6 +2,7 @@ package com.example.businessmanagement2.ui.analytics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.businessmanagement2.data.local.entity.ReceiptTenderEntity
 import com.example.businessmanagement2.data.local.entity.SaleEntity
 import com.example.businessmanagement2.data.remote.InventoryRecommendationsDto
 import com.example.businessmanagement2.data.remote.ProductAnalyticsDto
@@ -14,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.math.BigDecimal
 import javax.inject.Inject
 
 @HiltViewModel
@@ -30,6 +32,21 @@ class AnalyticsViewModel @Inject constructor(
     val salesFlow: StateFlow<List<SaleEntity>> = activeBusiness.flatMapLatest { b ->
         if (b == null) flowOf(emptyList()) else posRepository.getSalesFlow(b.id)
     }.stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val tendersFlow: StateFlow<List<ReceiptTenderEntity>> = activeBusiness.flatMapLatest { b ->
+        if (b == null) flowOf(emptyList()) else analyticsRepository.getTendersFlow(b.id)
+    }.stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = emptyList())
+
+    val cashDrawerTotal: StateFlow<BigDecimal> = tendersFlow.map { tenders ->
+        tenders.filter { it.tenderType.equals("CASH", ignoreCase = true) }
+            .fold(BigDecimal.ZERO) { acc, t -> acc.add(t.amount) }
+    }.stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = BigDecimal.ZERO)
+
+    val mpesaTillTotal: StateFlow<BigDecimal> = tendersFlow.map { tenders ->
+        tenders.filter { it.tenderType.equals("MPESA_TILL", ignoreCase = true) || it.tenderType.equals("MPESA", ignoreCase = true) }
+            .fold(BigDecimal.ZERO) { acc, t -> acc.add(t.amount) }
+    }.stateIn(scope = viewModelScope, started = SharingStarted.WhileSubscribed(5000), initialValue = BigDecimal.ZERO)
 
     val selectedDays = MutableStateFlow(30)
     val selectedGranularity = MutableStateFlow("DAILY")

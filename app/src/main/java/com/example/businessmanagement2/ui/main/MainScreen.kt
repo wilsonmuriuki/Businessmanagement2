@@ -32,10 +32,9 @@ import com.example.businessmanagement2.ui.business.BusinessProfileSwitcherScreen
 import com.example.businessmanagement2.ui.business.BusinessViewModel
 import com.example.businessmanagement2.ui.business.BusinessWorkspaceState
 import com.example.businessmanagement2.ui.business.MpesaSetupScreen
+import com.example.businessmanagement2.ui.common.ComingSoonScreen
 import com.example.businessmanagement2.ui.common.RuvoAnimatedIntro
 import com.example.businessmanagement2.ui.dashboard.DashboardScreen
-import com.example.businessmanagement2.ui.employee.AcceptInvitationScreen
-import com.example.businessmanagement2.ui.employee.TeamManagementScreen
 import com.example.businessmanagement2.ui.inventory.InventoryScreen
 import com.example.businessmanagement2.ui.more.MoreScreen
 import com.example.businessmanagement2.ui.more.TransactionsScreen
@@ -203,8 +202,8 @@ fun AuthenticatedFlow(
                     )
                 }
                 composable("accept_invitation") {
-                    AcceptInvitationScreen(
-                        onAccepted = { businessViewModel.loadBusinesses() },
+                    ComingSoonScreen(
+                        featureTitle = "Accept Shop Invitation",
                         onNavigateBack = { navController.popBackStack() }
                     )
                 }
@@ -333,13 +332,14 @@ fun AuthenticatedAppScaffold(
                 )
             }
             composable("team_management") {
-                TeamManagementScreen(
+                ComingSoonScreen(
+                    featureTitle = "Team Management",
                     onNavigateBack = { navController.popBackStack() }
                 )
             }
             composable("accept_invitation") {
-                AcceptInvitationScreen(
-                    onAccepted = { businessViewModel.loadBusinesses() },
+                ComingSoonScreen(
+                    featureTitle = "Accept Shop Invitation",
                     onNavigateBack = { navController.popBackStack() }
                 )
             }

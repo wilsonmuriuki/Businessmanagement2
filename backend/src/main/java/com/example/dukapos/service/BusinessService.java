@@ -101,7 +101,9 @@ public class BusinessService {
     }
 
     public List<BusinessDetailResponse> getUserBusinesses(UUID userId) {
-        List<BusinessMembership> memberships = membershipRepository.findAllByUserIdAndStatus(userId, "ACTIVE");
+        List<BusinessMembership> memberships = membershipRepository.findAllByUserId(userId).stream()
+                .filter(m -> m.getStatus() != null && "ACTIVE".equalsIgnoreCase(m.getStatus().trim()))
+                .collect(Collectors.toList());
         return memberships.stream().map(m -> {
             Business b = businessRepository.findById(m.getBusinessId()).orElseThrow();
             BusinessSubscription sub = subscriptionRepository.findByBusinessId(b.getId()).orElse(null);

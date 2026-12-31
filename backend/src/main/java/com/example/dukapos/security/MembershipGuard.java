@@ -21,7 +21,8 @@ public class MembershipGuard {
 
     public BusinessMembership verifyMembership(UUID businessId, UUID userId, String requiredPermissionOrRole) {
         BusinessMembership membership = membershipRepository
-                .findByBusinessIdAndUserIdAndStatus(businessId, userId, "ACTIVE")
+                .findByBusinessIdAndUserId(businessId, userId)
+                .filter(m -> m.getStatus() != null && "ACTIVE".equalsIgnoreCase(m.getStatus().trim()))
                 .orElseThrow(() -> new AccessDeniedException("Access denied: Not an active member of this business"));
 
         if ("OWNER".equals(membership.getRole())) {

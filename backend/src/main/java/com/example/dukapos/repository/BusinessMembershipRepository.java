@@ -8,5 +8,7 @@ import java.util.UUID;
 
 public interface BusinessMembershipRepository extends JpaRepository<BusinessMembership, UUID> {
     List<BusinessMembership> findAllByUserIdAndStatus(UUID userId, String status);
+    List<BusinessMembership> findAllByUserId(UUID userId);
     Optional<BusinessMembership> findByBusinessIdAndUserIdAndStatus(UUID businessId, UUID userId, String status);
+    Optional<BusinessMembership> findByBusinessIdAndUserId(UUID businessId, UUID userId);
 }

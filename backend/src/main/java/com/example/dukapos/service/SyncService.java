@@ -148,10 +148,10 @@ public class SyncService {
         boolean isOwner = "OWNER".equals(membership.getRole());
         Instant cursor = since != null ? since : Instant.EPOCH;
 
-        List<Product> products = productRepository.findAll().stream()
-                .filter(p -> p.getBusinessId().equals(businessId) && p.getUpdatedAt().isAfter(cursor))
-                .limit(limit)
-                .collect(Collectors.toList());
+        List<Product> products = productRepository.findByBusinessIdAndUpdatedAtAfter(businessId, cursor);
+        if (products.size() > limit) {
+            products = products.subList(0, limit);
+        }
 
         List<ProductResponse> prodResponses = products.stream().map(p -> new ProductResponse(
                 p.getId(), p.getBusinessId(), p.getName(), p.getCategory(), p.getBarcode(), p.getBaseUnit(),
@@ -159,10 +159,10 @@ public class SyncService {
                 p.isArchived(), p.getCreatedAt(), p.getUpdatedAt()
         )).collect(Collectors.toList());
 
-        List<Sale> sales = saleRepository.findAll().stream()
-                .filter(s -> s.getBusinessId().equals(businessId) && s.getSoldAt().isAfter(cursor))
-                .limit(limit)
-                .collect(Collectors.toList());
+        List<Sale> sales = saleRepository.findByBusinessIdAndSoldAtAfter(businessId, cursor);
+        if (sales.size() > limit) {
+            sales = sales.subList(0, limit);
+        }
 
         List<SaleResponse> saleResponses = sales.stream().map(s -> {
             List<SalesDtos.SaleItemResponse> itemRes = s.getItems().stream().map(i -> new SalesDtos.SaleItemResponse(
@@ -183,10 +183,10 @@ public class SyncService {
             );
         }).collect(Collectors.toList());
 
-        List<StockMovement> movements = stockMovementRepository.findAll().stream()
-                .filter(m -> m.getBusinessId().equals(businessId) && m.getCreatedAt().isAfter(cursor))
-                .limit(limit)
-                .collect(Collectors.toList());
+        List<StockMovement> movements = stockMovementRepository.findByBusinessIdAndCreatedAtAfter(businessId, cursor);
+        if (movements.size() > limit) {
+            movements = movements.subList(0, limit);
+        }
 
         List<StockMovementResponse> movResponses = movements.stream().map(m -> {
             Product p = productRepository.findById(m.getProductId()).orElse(null);

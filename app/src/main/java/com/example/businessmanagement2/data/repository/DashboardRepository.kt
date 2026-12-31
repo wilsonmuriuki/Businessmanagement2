@@ -9,14 +9,14 @@ import com.example.businessmanagement2.data.remote.DashboardApiService
 import com.example.businessmanagement2.data.remote.DashboardDto
 import com.example.businessmanagement2.data.remote.ProductSummaryDto
 import com.example.businessmanagement2.data.remote.TransactionSummaryDto
+import com.example.businessmanagement2.util.TimeFormatting
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.first
-import java.io.IOException
+import kotlinx.coroutines.flow.firstOrNull
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,51 +35,44 @@ class DashboardRepository @Inject constructor(
             return Result.failure(Exception("No active business selected"))
         }
 
+        var syncAlert: String? = null
         try {
             val unsynced = syncDao.getUnsyncedOperations(businessId)
             if (unsynced.isNotEmpty()) {
-                syncManager.syncNow(businessId)
-            }
-        } catch (ignored: Exception) {}
-
-        return try {
-            val response = dashboardApiService.getDashboard(businessId)
-            if (response.isSuccessful && response.body()?.success == true) {
-                val data = response.body()?.data
-                if (data != null) {
-                    Result.success(data)
-                } else {
-                    getFallbackDashboard(businessId, "Sync failed — showing cached data")
+                val success = syncManager.syncNow(businessId)
+                if (!success) {
+                    syncAlert = "Offline mode • ${unsynced.size} pending sync items"
                 }
             } else {
-                getFallbackDashboard(businessId, "Sync failed — showing cached data")
+                syncManager.syncNow(businessId)
             }
-        } catch (e: IOException) {
-            getFallbackDashboard(businessId, "Offline mode • showing local cache")
         } catch (e: Exception) {
-            getFallbackDashboard(businessId, "Sync failed — showing cached data")
+            val unsyncedCount = try { syncDao.getUnsyncedOperations(businessId).size } catch (_: Exception) { 0 }
+            syncAlert = if (unsyncedCount > 0) "Offline mode • $unsyncedCount pending sync items" else "Offline mode • showing local cache"
         }
+
+        return getRoomSourceOfTruthDashboard(businessId, syncAlert)
     }
 
     suspend fun syncNow(businessId: String) {
         syncManager.syncNow(businessId)
     }
 
-    private suspend fun getFallbackDashboard(businessId: String, alertMsg: String): Result<DashboardDto> {
+    private suspend fun getRoomSourceOfTruthDashboard(businessId: String, syncAlert: String?): Result<DashboardDto> {
         return try {
-            val sales = saleDao.getSalesForBusiness(businessId).toMutableList()
+            val sales = saleDao.getSalesForBusiness(businessId)
             val unsyncedOps = syncDao.getUnsyncedOperations(businessId)
             val pendingSyncCount = unsyncedOps.size
 
             val existingSaleIds = sales.map { it.id }.toSet()
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
 
+            val mutableSales = sales.toMutableList()
             for (op in unsyncedOps) {
                 if ("CREATE_SALE" == op.operationType) {
                     try {
                         val mapType = object : TypeToken<Map<String, Any?>?>() {}.type
                         val payload: Map<String, Any?>? = Gson().fromJson(op.payloadJson, mapType)
-                        val saleId = payload?.get("id") as? String ?: op.operationId.toString()
+                        val saleId = payload?.get("id") as? String ?: op.operationId
                         if (!existingSaleIds.contains(saleId)) {
                             val totalAmtStr = payload?.get("totalAmount")?.toString() ?: "0"
                             val totalAmt = BigDecimal(totalAmtStr)
@@ -89,11 +82,11 @@ class DashboardRepository @Inject constructor(
                             val subtotal = BigDecimal(subtotalStr)
                             val soldAt = op.occurredAt
 
-                            sales.add(
+                            mutableSales.add(
                                 SaleEntity(
                                     id = saleId,
                                     businessId = businessId,
-                                    receiptNumber = payload?.get("receiptNumber") as? String ?: "OFFLINE-${saleId.takeLast(6)}",
+                                    receiptNumber = payload?.get("receiptNumber") as? String ?: "REC-${saleId.takeLast(6)}",
                                     recordedByUserId = "local",
                                     subtotalAmount = subtotal,
                                     discountAmount = discAmt,
@@ -112,11 +105,23 @@ class DashboardRepository @Inject constructor(
                 }
             }
 
-            val weekAgoMillis = System.currentTimeMillis() - (7L * 24L * 3600L * 1000L)
-            val weeklySales = sales.filter { s ->
+            val nairobiTz = TimeZone.getTimeZone("Africa/Nairobi")
+            val cal = Calendar.getInstance(nairobiTz)
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            cal.add(Calendar.DAY_OF_YEAR, -6)
+            val weekStartMillis = cal.timeInMillis
+
+            val weeklySales = mutableSales.filter { s ->
                 try {
-                    val date = dateFormat.parse(s.soldAt) ?: Date()
-                    date.time >= weekAgoMillis
+                    val parsed = TimeFormatting.parseIsoTimestamp(s.soldAt)
+                    if (parsed != null) {
+                        parsed.time >= weekStartMillis
+                    } else {
+                        true
+                    }
                 } catch (ex: Exception) {
                     true
                 }
@@ -128,7 +133,7 @@ class DashboardRepository @Inject constructor(
             val valuation = products.fold(BigDecimal.ZERO) { acc, p ->
                 acc.add(p.currentStock.max(BigDecimal.ZERO).multiply(p.purchaseCost))
             }
-            val lowStock = products.filter { it.currentStock <= it.minStockThreshold }.map { p ->
+            val lowStock = products.filter { p -> p.currentStock <= p.minStockThreshold }.map { p ->
                 ProductSummaryDto(p.id, p.name, p.currentStock, p.baseUnit, p.sellingPrice)
             }
 
@@ -138,9 +143,17 @@ class DashboardRepository @Inject constructor(
                 TransactionSummaryDto(s.id, s.receiptNumber, s.totalAmount, s.soldAt, codes)
             }
 
-            val alertsList = mutableListOf(alertMsg)
+            val alertsList = mutableListOf<String>()
+            if (syncAlert != null) {
+                alertsList.add(syncAlert)
+            }
             if (pendingSyncCount > 0) {
                 alertsList.add("Pending sync items: $pendingSyncCount • Tap to Sync Now")
+            }
+
+            val stateEntity = syncDao.getSyncStateFlow(businessId).firstOrNull()
+            if (stateEntity?.lastSyncedAt != null) {
+                alertsList.add("Synced at: ${stateEntity.lastSyncedAt}")
             }
 
             val fallbackDto = DashboardDto(

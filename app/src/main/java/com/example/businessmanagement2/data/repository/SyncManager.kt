@@ -6,6 +6,9 @@ import com.example.businessmanagement2.data.local.dao.SaleDao
 import com.example.businessmanagement2.data.local.dao.StockMovementDao
 import com.example.businessmanagement2.data.local.dao.SyncDao
 import com.example.businessmanagement2.data.local.entity.ProductEntity
+import com.example.businessmanagement2.data.local.entity.ReceiptTenderEntity
+import com.example.businessmanagement2.data.local.entity.SaleEntity
+import com.example.businessmanagement2.data.local.entity.SaleItemEntity
 import com.example.businessmanagement2.data.local.entity.SyncQueueEntity
 import com.example.businessmanagement2.data.local.entity.SyncStateEntity
 import com.example.businessmanagement2.data.remote.SyncApiService
@@ -147,6 +150,64 @@ class SyncManager @Inject constructor(
                     )
                 }
                 productDao.insertProducts(productEntities)
+
+                for (saleDto in data.sales) {
+                    val saleEntity = SaleEntity(
+                        id = saleDto.id,
+                        businessId = saleDto.businessId,
+                        receiptNumber = saleDto.receiptNumber,
+                        recordedByUserId = saleDto.recordedByUserId,
+                        subtotalAmount = saleDto.subtotalAmount,
+                        discountAmount = saleDto.discountAmount,
+                        totalAmount = saleDto.totalAmount,
+                        totalCost = saleDto.totalCost,
+                        grossProfit = saleDto.grossProfit,
+                        paymentMethod = saleDto.paymentMethod,
+                        notes = saleDto.notes,
+                        soldAt = saleDto.soldAt,
+                        paidTotal = saleDto.paidTotal,
+                        status = saleDto.status ?: "PAID"
+                    )
+                    saleDao.insertSale(saleEntity)
+
+                    val itemEntities = saleDto.items.map { itemDto ->
+                        SaleItemEntity(
+                            id = itemDto.id,
+                            saleId = saleDto.id,
+                            businessId = saleDto.businessId,
+                            productId = itemDto.productId,
+                            productNameSnapshot = itemDto.productNameSnapshot,
+                            baseUnitSnapshot = itemDto.baseUnitSnapshot,
+                            inputQuantity = itemDto.inputQuantity,
+                            inputUnit = itemDto.inputUnit,
+                            baseQuantity = itemDto.baseQuantity,
+                            unitSellingPrice = itemDto.unitSellingPrice,
+                            unitPurchaseCost = itemDto.unitPurchaseCost,
+                            lineDiscount = itemDto.lineDiscount,
+                            lineTotal = itemDto.lineTotal,
+                            lineCost = itemDto.lineCost,
+                            lineProfit = itemDto.lineProfit
+                        )
+                    }
+                    saleDao.insertSaleItems(itemEntities)
+
+                    if (!saleDto.tenders.isNullOrEmpty()) {
+                        val tenderEntities = saleDto.tenders.map { tenderDto ->
+                            ReceiptTenderEntity(
+                                id = tenderDto.id,
+                                saleId = saleDto.id,
+                                businessId = tenderDto.businessId,
+                                tenderType = tenderDto.tenderType,
+                                amount = tenderDto.amount,
+                                mpesaReceiptCode = tenderDto.mpesaReceiptCode,
+                                senderName = tenderDto.senderName,
+                                mpesaTimestamp = tenderDto.mpesaTimestamp,
+                                createdAt = tenderDto.createdAt
+                            )
+                        }
+                        saleDao.insertReceiptTenders(tenderEntities)
+                    }
+                }
             }
         } catch (e: Exception) {
             // Pull sync failure silent ignore

@@ -27,8 +27,8 @@ fun MpesaSetupScreen(
         viewModel.resetUpdateState()
     }
 
-    var storeNumberInput by remember(activeBusiness) { mutableStateOf(activeBusiness?.mpesaStoreNumber ?: "") }
-    var tillNumberInput by remember(activeBusiness) { mutableStateOf(activeBusiness?.mpesaTillNumber ?: activeBusiness?.tillNumber ?: "") }
+    var storeNumberInput by remember(activeBusiness?.id) { mutableStateOf(activeBusiness?.mpesaStoreNumber ?: "") }
+    var tillNumberInput by remember(activeBusiness?.id) { mutableStateOf(activeBusiness?.mpesaTillNumber ?: activeBusiness?.tillNumber ?: "") }
 
     val graphiteBg = Color(0xFF0F1115)
     val charcoalCard = Color(0xFF1A1D24)
@@ -40,6 +40,7 @@ fun MpesaSetupScreen(
     val (statusLabel, statusColor) = when (status) {
         "ACTIVE" -> "Active" to emeraldAccent
         "PENDING_APPROVAL" -> "Pending Safaricom Approval" to Color.Yellow
+        "FAILED_REGISTRATION" -> "Registration Failed" to MaterialTheme.colorScheme.error
         else -> "Not Configured" to Color.Gray
     }
 
@@ -139,6 +140,21 @@ fun MpesaSetupScreen(
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
+                    }
+
+                    if (updateState is BusinessUpdateState.Success) {
+                        Surface(
+                            color = emeraldAccent.copy(alpha = 0.15f),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "✓ Settings saved! M-Pesa status updated.",
+                                modifier = Modifier.padding(10.dp),
+                                color = emeraldAccent,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
 
                     if (!isOwner) {

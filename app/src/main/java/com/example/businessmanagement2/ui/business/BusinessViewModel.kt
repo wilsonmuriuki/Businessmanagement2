@@ -43,8 +43,8 @@ class BusinessViewModel @Inject constructor(
         _loadState
     ) { businesses, state ->
         when {
-            state is BusinessLoadState.Loading || state is BusinessLoadState.Idle -> BusinessWorkspaceState.Loading
             businesses.isNotEmpty() -> BusinessWorkspaceState.HasBusiness(businesses)
+            state is BusinessLoadState.Loading || state is BusinessLoadState.Idle -> BusinessWorkspaceState.Loading
             state is BusinessLoadState.Success && businesses.isEmpty() -> BusinessWorkspaceState.NoBusiness
             else -> BusinessWorkspaceState.Loading
         }

@@ -27,15 +27,18 @@ public class BusinessService {
     private final BusinessMembershipRepository membershipRepository;
     private final BusinessSubscriptionRepository subscriptionRepository;
     private final MembershipGuard membershipGuard;
+    private final MpesaC2bService mpesaC2bService;
 
     public BusinessService(BusinessRepository businessRepository,
                            BusinessMembershipRepository membershipRepository,
                            BusinessSubscriptionRepository subscriptionRepository,
-                           MembershipGuard membershipGuard) {
+                           MembershipGuard membershipGuard,
+                           MpesaC2bService mpesaC2bService) {
         this.businessRepository = businessRepository;
         this.membershipRepository = membershipRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.membershipGuard = membershipGuard;
+        this.mpesaC2bService = mpesaC2bService;
     }
 
     @Transactional
@@ -180,11 +183,12 @@ public class BusinessService {
         b.setMpesaStoreNumber(newStoreNum);
         b.setMpesaTillNumber(newTillNum);
         b.setTillNumber(newTillNum);
-        if (storeChanged) {
-            b.setMpesaC2bStatus("PENDING_APPROVAL");
-        }
         b.setUpdatedAt(Instant.now());
         businessRepository.save(b);
+
+        if (storeChanged || !"ACTIVE".equalsIgnoreCase(b.getMpesaC2bStatus())) {
+            mpesaC2bService.registerC2bUrlForBusiness(b);
+        }
 
         BusinessSubscription sub = subscriptionRepository.findByBusinessId(businessId).orElse(null);
         SubscriptionSummary subSummary = sub != null ? new SubscriptionSummary(

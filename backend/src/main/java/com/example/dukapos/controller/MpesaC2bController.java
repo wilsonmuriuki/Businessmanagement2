@@ -5,25 +5,20 @@ import com.example.dukapos.model.Business;
 import com.example.dukapos.model.MpesaTransaction;
 import com.example.dukapos.repository.BusinessRepository;
 import com.example.dukapos.repository.MpesaTransactionRepository;
+import com.example.dukapos.service.MpesaC2bService;
 import com.example.dukapos.service.PosCheckoutService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -38,7 +33,7 @@ public class MpesaC2bController {
     private final MpesaTransactionRepository mpesaTransactionRepository;
     private final BusinessRepository businessRepository;
     private final PosCheckoutService posCheckoutService;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final MpesaC2bService mpesaC2bService;
 
     @Value("${c2b.webhook-secret:}")
     private String webhookSecret;
@@ -46,24 +41,14 @@ public class MpesaC2bController {
     @Value("${c2b.admin-key:}")
     private String adminKey;
 
-    @Value("${c2b.daraja-base-url:https://sandbox.safaricom.co.ke}")
-    private String darajaBaseUrl;
-
-    @Value("${c2b.public-base-url:https://api.dukapos.example.com}")
-    private String publicBaseUrl;
-
-    @Value("${c2b.consumer-key:}")
-    private String consumerKey;
-
-    @Value("${c2b.consumer-secret:}")
-    private String consumerSecret;
-
     public MpesaC2bController(MpesaTransactionRepository mpesaTransactionRepository,
                               BusinessRepository businessRepository,
-                              PosCheckoutService posCheckoutService) {
+                              PosCheckoutService posCheckoutService,
+                              MpesaC2bService mpesaC2bService) {
         this.mpesaTransactionRepository = mpesaTransactionRepository;
         this.businessRepository = businessRepository;
         this.posCheckoutService = posCheckoutService;
+        this.mpesaC2bService = mpesaC2bService;
     }
 
     private void validateSecret(String secretToken) {
@@ -77,26 +62,6 @@ public class MpesaC2bController {
         if (adminKey == null || adminKey.isBlank() || !adminKey.trim().equals(reqKey)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Invalid admin key");
         }
-    }
-
-    private String getAccessToken() {
-        if (consumerKey == null || consumerKey.isBlank() || consumerSecret == null || consumerSecret.isBlank() || "dummy-key".equals(consumerKey)) {
-            throw new RuntimeException("Daraja consumer key or secret not configured");
-        }
-        String auth = consumerKey + ":" + consumerSecret;
-        String encodedAuth = Base64.getEncoder().encodeToString(auth.getBytes(StandardCharsets.UTF_8));
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("Authorization", "Basic " + encodedAuth);
-        HttpEntity<String> entity = new HttpEntity<>(headers);
-
-        String url = darajaBaseUrl.replaceAll("/+$", "") + "/oauth/v1/generate?grant_type=client_credentials";
-        ResponseEntity<Map> response = restTemplate.exchange(url, HttpMethod.GET, entity, Map.class);
-
-        if (response.getBody() != null && response.getBody().containsKey("access_token")) {
-            return (String) response.getBody().get("access_token");
-        }
-        throw new RuntimeException("Failed to obtain M-Pesa access token from Daraja API");
     }
 
     @PostMapping("/api/v1/payments/c2b/{secretToken}/validation")
@@ -209,38 +174,11 @@ public class MpesaC2bController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Business does not have a configured store number");
         }
 
-        try {
-            String token = getAccessToken();
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.set("Authorization", "Bearer " + token);
-
-            String cleanBaseUrl = publicBaseUrl != null ? publicBaseUrl.trim().replaceAll("/+$", "") : "https://api.dukapos.example.com";
-            String callbackRoot = cleanBaseUrl + "/api/v1/payments/c2b/" + (webhookSecret != null ? webhookSecret.trim() : "");
-
-            Map<String, Object> body = new HashMap<>();
-            body.put("ShortCode", business.getMpesaStoreNumber());
-            body.put("ResponseType", "Completed");
-            body.put("ConfirmationURL", callbackRoot + "/confirmation");
-            body.put("ValidationURL", callbackRoot + "/validation");
-
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
-            String url = darajaBaseUrl.replaceAll("/+$", "") + "/mpesa/c2b/v2/registerurl";
-
-            ResponseEntity<Map> response = restTemplate.postForEntity(url, entity, Map.class);
-            if (response.getBody() != null) {
-                Object respCode = response.getBody().get("ResponseCode");
-                if (respCode != null && ("0".equals(respCode.toString()) || "0.0".equals(respCode.toString()))) {
-                    business.setMpesaC2bStatus("ACTIVE");
-                    business.setUpdatedAt(Instant.now());
-                    businessRepository.save(business);
-                    return ResponseEntity.ok(ApiResponse.success("C2B URL registered successfully and shop set to ACTIVE", null));
-                }
-            }
-            throw new RuntimeException("Daraja C2B registerurl returned non-success response");
-        } catch (Exception e) {
-            log.error("Failed to register C2B URL with Daraja for business {}: {}", businessId, e.getMessage());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Failed to register C2B URL with Daraja: " + e.getMessage());
+        boolean success = mpesaC2bService.registerC2bUrlForBusiness(business);
+        if (success) {
+            return ResponseEntity.ok(ApiResponse.success("C2B URL registered successfully and shop set to ACTIVE", null));
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Failed to register C2B URL with Daraja");
         }
     }
 

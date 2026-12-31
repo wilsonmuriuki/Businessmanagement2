@@ -5,7 +5,6 @@ import com.example.businessmanagement2.data.local.dao.ProductDao
 import com.example.businessmanagement2.data.local.dao.SaleDao
 import com.example.businessmanagement2.data.local.dao.SyncDao
 import com.example.businessmanagement2.data.local.entity.SaleEntity
-import com.example.businessmanagement2.data.remote.DashboardApiService
 import com.example.businessmanagement2.data.remote.DashboardDto
 import com.example.businessmanagement2.data.remote.ProductSummaryDto
 import com.example.businessmanagement2.data.remote.TransactionSummaryDto
@@ -15,14 +14,12 @@ import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import java.math.BigDecimal
-import java.text.SimpleDateFormat
 import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class DashboardRepository @Inject constructor(
-    private val dashboardApiService: DashboardApiService,
     private val saleDao: SaleDao,
     private val productDao: ProductDao,
     private val syncDao: SyncDao,
@@ -80,7 +77,7 @@ class DashboardRepository @Inject constructor(
                             val discAmt = BigDecimal(discAmtStr)
                             val subtotalStr = payload?.get("subtotalAmount")?.toString() ?: totalAmt.toPlainString()
                             val subtotal = BigDecimal(subtotalStr)
-                            val soldAt = op.occurredAt
+                            val soldAt = TimeFormatting.guardFutureTimestamp(op.occurredAt)
 
                             mutableSales.add(
                                 SaleEntity(
@@ -120,10 +117,10 @@ class DashboardRepository @Inject constructor(
                     if (parsed != null) {
                         parsed.time >= weekStartMillis
                     } else {
-                        true
+                        false
                     }
                 } catch (ex: Exception) {
-                    true
+                    false
                 }
             }
 
@@ -151,9 +148,16 @@ class DashboardRepository @Inject constructor(
                 alertsList.add("Pending sync items: $pendingSyncCount • Tap to Sync Now")
             }
 
+            val conflictOps = unsyncedOps.filter { it.status == "CONFLICT" || it.status == "REJECTED" || !it.lastError.isNullOrBlank() }
+            if (conflictOps.isNotEmpty()) {
+                val errDetails = conflictOps.first().lastError ?: "Operation rejected or conflicted"
+                alertsList.add("Sync Error: ${conflictOps.size} item(s) failed ($errDetails) • Tap to Resolve")
+            }
+
             val stateEntity = syncDao.getSyncStateFlow(businessId).firstOrNull()
             if (stateEntity?.lastSyncedAt != null) {
-                alertsList.add("Synced at: ${stateEntity.lastSyncedAt}")
+                val formattedSyncedAt = TimeFormatting.formatLocalTransactionTime(stateEntity.lastSyncedAt)
+                alertsList.add("Synced at: $formattedSyncedAt (EAT)")
             }
 
             val fallbackDto = DashboardDto(

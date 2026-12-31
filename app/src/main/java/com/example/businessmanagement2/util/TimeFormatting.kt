@@ -59,4 +59,13 @@ object TimeFormatting {
         }
         return outputFmt.format(date)
     }
+
+    fun guardFutureTimestamp(isoStr: String): String {
+        val date = parseIsoTimestamp(isoStr) ?: return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+        val now = Date()
+        if (date.time > now.time + 86400000L) {
+            return SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(now)
+        }
+        return isoStr
+    }
 }

@@ -9,6 +9,7 @@ import com.example.dukapos.repository.ProductRepository;
 import com.example.dukapos.repository.SaleRepository;
 import com.example.dukapos.security.MembershipGuard;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -20,6 +21,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional(readOnly = true)
 public class AnalyticsService {
 
     private final SaleRepository saleRepository;
@@ -35,13 +37,14 @@ public class AnalyticsService {
     }
 
     public Instant getCutoff(int days) {
+        ZoneId nairobiZone = ZoneId.of("Africa/Nairobi");
+        ZonedDateTime nowNairobi = ZonedDateTime.now(nairobiZone);
         if (days == 1) {
-            return ZonedDateTime.now(ZoneId.of("Africa/Nairobi"))
-                    .toLocalDate()
-                    .atStartOfDay(ZoneId.of("Africa/Nairobi"))
-                    .toInstant();
+            return nowNairobi.toLocalDate().atStartOfDay(nairobiZone).toInstant();
+        } else if (days == 7) {
+            return nowNairobi.minusDays(6).toLocalDate().atStartOfDay(nairobiZone).toInstant();
         }
-        return Instant.now().minus(days, ChronoUnit.DAYS);
+        return nowNairobi.minusDays(days).toInstant();
     }
 
     public SalesAnalyticsResponse getSalesAnalytics(UUID businessId, UUID userId, String granularity, int days) {
@@ -53,7 +56,7 @@ public class AnalyticsService {
                 .filter(s -> {
                     if (!s.getBusinessId().equals(businessId)) return false;
                     Instant time = s.getSoldAt() != null ? s.getSoldAt() : s.getCreatedAt();
-                    return time != null && time.isAfter(cutoff);
+                    return time != null && (time.isAfter(cutoff) || time.equals(cutoff));
                 })
                 .collect(Collectors.toList());
 
@@ -94,7 +97,7 @@ public class AnalyticsService {
                 .filter(s -> {
                     if (!s.getBusinessId().equals(businessId)) return false;
                     Instant time = s.getSoldAt() != null ? s.getSoldAt() : s.getCreatedAt();
-                    return time != null && time.isAfter(cutoff);
+                    return time != null && (time.isAfter(cutoff) || time.equals(cutoff));
                 })
                 .collect(Collectors.toList());
 
@@ -148,7 +151,7 @@ public class AnalyticsService {
                 .filter(s -> {
                     if (!s.getBusinessId().equals(businessId)) return false;
                     Instant time = s.getSoldAt() != null ? s.getSoldAt() : s.getCreatedAt();
-                    return time != null && time.isAfter(cutoff);
+                    return time != null && (time.isAfter(cutoff) || time.equals(cutoff));
                 })
                 .collect(Collectors.toList());
 

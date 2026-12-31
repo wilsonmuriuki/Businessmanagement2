@@ -4,6 +4,8 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 object TimeFormatting {
+    val NAIROBI_TIMEZONE: TimeZone = TimeZone.getTimeZone("Africa/Nairobi")
+
     fun parseIsoTimestamp(isoStr: String): Date? {
         if (isoStr.isBlank()) return null
         return try {
@@ -37,7 +39,23 @@ object TimeFormatting {
     fun formatLocalTransactionTime(isoStr: String): String {
         val date = parseIsoTimestamp(isoStr) ?: return isoStr.take(16).replace("T", " ")
         val outputFmt = SimpleDateFormat("dd MMM, HH:mm", Locale.ENGLISH).apply {
-            timeZone = TimeZone.getDefault()
+            timeZone = NAIROBI_TIMEZONE
+        }
+        return outputFmt.format(date)
+    }
+
+    fun formatDateKeyInNairobi(isoStr: String): String {
+        val date = parseIsoTimestamp(isoStr) ?: return "Other"
+        val outputFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = NAIROBI_TIMEZONE
+        }
+        return outputFmt.format(date)
+    }
+
+    fun formatDateHeaderInNairobi(isoStr: String): String {
+        val date = parseIsoTimestamp(isoStr) ?: return "Other"
+        val outputFmt = SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH).apply {
+            timeZone = NAIROBI_TIMEZONE
         }
         return outputFmt.format(date)
     }

@@ -70,6 +70,10 @@ public class MpesaC2bController {
             @RequestBody Map<String, Object> payload
     ) {
         validateSecret(secretToken);
+        log.info("Received C2B validation webhook. Payload keys: {}, BusinessShortCode: {}, TransID: {}",
+                payload != null ? payload.keySet() : "null",
+                payload != null ? payload.get("BusinessShortCode") : "null",
+                payload != null ? payload.get("TransID") : "null");
         Map<String, Object> response = new HashMap<>();
         response.put("ResultCode", 0);
         response.put("ResultDesc", "Accepted");
@@ -82,6 +86,11 @@ public class MpesaC2bController {
             @RequestBody Map<String, Object> payload
     ) {
         validateSecret(secretToken);
+        log.info("Received C2B confirmation webhook. Payload keys: {}, BusinessShortCode: {}, TransID: {}, TransAmount: {}",
+                payload != null ? payload.keySet() : "null",
+                payload != null ? payload.get("BusinessShortCode") : "null",
+                payload != null ? payload.get("TransID") : "null",
+                payload != null ? payload.get("TransAmount") : "null");
         Map<String, Object> response = new HashMap<>();
         response.put("ResultCode", 0);
         response.put("ResultDesc", "Accepted");
@@ -129,7 +138,10 @@ public class MpesaC2bController {
         UUID businessId = null;
         if (shortCode != null) {
             Optional<Business> bOpt = businessRepository.findAll().stream()
-                    .filter(b -> shortCode.equals(b.getMpesaStoreNumber()) && "ACTIVE".equalsIgnoreCase(b.getMpesaC2bStatus()))
+                    .filter(b -> "ACTIVE".equalsIgnoreCase(b.getMpesaC2bStatus()) &&
+                            (shortCode.equals(b.getMpesaStoreNumber()) ||
+                             shortCode.equals(b.getMpesaTillNumber()) ||
+                             shortCode.equals(b.getTillNumber())))
                     .findFirst();
             if (bOpt.isPresent()) {
                 businessId = bOpt.get().getId();

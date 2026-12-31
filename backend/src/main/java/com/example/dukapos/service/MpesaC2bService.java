@@ -11,6 +11,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 import java.nio.charset.StandardCharsets;
@@ -66,6 +67,24 @@ public class MpesaC2bService {
         throw new RuntimeException("Failed to obtain M-Pesa access token from Daraja API");
     }
 
+    private boolean isAlreadyRegisteredResponse(Map body, String responseBodyText) {
+        if (body != null) {
+            Object respCode = body.get("ResponseCode");
+            Object errCode = body.get("errorCode");
+            Object code = body.get("code");
+            if ("500.003.1001".equals(respCode) || "500.003.1001".equals(errCode) || "500.003.1001".equals(code)) {
+                return true;
+            }
+        }
+        if (responseBodyText != null && !responseBodyText.isBlank()) {
+            String lower = responseBodyText.toLowerCase();
+            if (lower.contains("500.003.1001") || lower.contains("already registered")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean registerC2bUrlForBusiness(Business business) {
         if (business.getMpesaStoreNumber() == null || business.getMpesaStoreNumber().isBlank()) {
             log.warn("Cannot register C2B URL for business {}: M-Pesa Store Number is blank", business.getId());
@@ -99,14 +118,35 @@ public class MpesaC2bService {
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
             String url = darajaBaseUrl.replaceAll("/+$", "") + "/mpesa/c2b/v2/registerurl";
 
-            ResponseEntity<Map> response = restTemplate.postForEntity(url, entity, Map.class);
+            ResponseEntity<Map> response;
+            try {
+                response = restTemplate.postForEntity(url, entity, Map.class);
+            } catch (HttpStatusCodeException ex) {
+                String respBody = ex.getResponseBodyAsString();
+                if (isAlreadyRegisteredResponse(null, respBody)) {
+                    log.info("Daraja returned 500.003.1001 ('URLs are already registered') for business {}. Setting status to ACTIVE.", business.getId());
+                    business.setMpesaC2bStatus("ACTIVE");
+                    business.setUpdatedAt(Instant.now());
+                    businessRepository.save(business);
+                    return true;
+                }
+                throw ex;
+            }
+
             if (response.getBody() != null) {
                 Object respCode = response.getBody().get("ResponseCode");
+                String responseStr = response.getBody().toString();
                 if (respCode != null && ("0".equals(respCode.toString()) || "0.0".equals(respCode.toString()))) {
                     business.setMpesaC2bStatus("ACTIVE");
                     business.setUpdatedAt(Instant.now());
                     businessRepository.save(business);
                     log.info("Successfully registered C2B URL with Safaricom Daraja for business {}", business.getId());
+                    return true;
+                } else if (isAlreadyRegisteredResponse(response.getBody(), responseStr)) {
+                    business.setMpesaC2bStatus("ACTIVE");
+                    business.setUpdatedAt(Instant.now());
+                    businessRepository.save(business);
+                    log.info("Daraja response indicated URLs already registered (500.003.1001) for business {}. Setting status to ACTIVE.", business.getId());
                     return true;
                 }
             }
@@ -116,6 +156,14 @@ public class MpesaC2bService {
             businessRepository.save(business);
             return false;
         } catch (Exception e) {
+            String msg = e.getMessage() != null ? e.getMessage() : "";
+            if (isAlreadyRegisteredResponse(null, msg)) {
+                log.info("Daraja exception indicated URLs already registered for business {}. Setting status to ACTIVE.", business.getId());
+                business.setMpesaC2bStatus("ACTIVE");
+                business.setUpdatedAt(Instant.now());
+                businessRepository.save(business);
+                return true;
+            }
             log.error("Failed to register C2B URL with Daraja for business {}: {}", business.getId(), e.getMessage());
             business.setMpesaC2bStatus("FAILED_REGISTRATION");
             business.setUpdatedAt(Instant.now());

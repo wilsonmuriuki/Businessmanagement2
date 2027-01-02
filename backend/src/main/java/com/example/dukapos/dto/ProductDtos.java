@@ -9,6 +9,8 @@ import java.util.UUID;
 
 public class ProductDtos {
     public static class CreateProductRequest {
+        private UUID id;
+        private UUID clientOperationId;
         @NotBlank private String name;
         @NotBlank private String category;
         private String barcode;
@@ -17,6 +19,11 @@ public class ProductDtos {
         private BigDecimal purchaseCost;
         @PositiveOrZero private BigDecimal initialStock = BigDecimal.ZERO;
         @PositiveOrZero private BigDecimal minStockThreshold = BigDecimal.ZERO;
+
+        public UUID getId() { return id; }
+        public void setId(UUID id) { this.id = id; }
+        public UUID getClientOperationId() { return clientOperationId; }
+        public void setClientOperationId(UUID clientOperationId) { this.clientOperationId = clientOperationId; }
 
         public String getName() { return name; }
         public void setName(String name) { this.name = name; }

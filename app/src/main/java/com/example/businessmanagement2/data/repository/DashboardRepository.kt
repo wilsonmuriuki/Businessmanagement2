@@ -61,47 +61,6 @@ class DashboardRepository @Inject constructor(
             val unsyncedOps = syncDao.getUnsyncedOperations(businessId)
             val pendingSyncCount = unsyncedOps.size
 
-            val existingSaleIds = sales.map { it.id }.toSet()
-
-            val mutableSales = sales.toMutableList()
-            for (op in unsyncedOps) {
-                if ("CREATE_SALE" == op.operationType) {
-                    try {
-                        val mapType = object : TypeToken<Map<String, Any?>?>() {}.type
-                        val payload: Map<String, Any?>? = Gson().fromJson(op.payloadJson, mapType)
-                        val saleId = payload?.get("id") as? String ?: op.operationId
-                        if (!existingSaleIds.contains(saleId)) {
-                            val totalAmtStr = payload?.get("totalAmount")?.toString() ?: "0"
-                            val totalAmt = BigDecimal(totalAmtStr)
-                            val discAmtStr = payload?.get("discountAmount")?.toString() ?: "0"
-                            val discAmt = BigDecimal(discAmtStr)
-                            val subtotalStr = payload?.get("subtotalAmount")?.toString() ?: totalAmt.toPlainString()
-                            val subtotal = BigDecimal(subtotalStr)
-                            val soldAt = TimeFormatting.guardFutureTimestamp(op.occurredAt)
-
-                            mutableSales.add(
-                                SaleEntity(
-                                    id = saleId,
-                                    businessId = businessId,
-                                    receiptNumber = payload?.get("receiptNumber") as? String ?: "REC-${saleId.takeLast(6)}",
-                                    recordedByUserId = "local",
-                                    subtotalAmount = subtotal,
-                                    discountAmount = discAmt,
-                                    totalAmount = totalAmt,
-                                    totalCost = null,
-                                    grossProfit = null,
-                                    paymentMethod = payload?.get("paymentMethod") as? String ?: "CASH",
-                                    notes = payload?.get("notes") as? String,
-                                    soldAt = soldAt,
-                                    paidTotal = totalAmt,
-                                    status = "COMPLETED"
-                                )
-                            )
-                        }
-                    } catch (ignored: Exception) {}
-                }
-            }
-
             val nairobiTz = TimeZone.getTimeZone("Africa/Nairobi")
             val cal = Calendar.getInstance(nairobiTz)
             cal.set(Calendar.HOUR_OF_DAY, 0)
@@ -111,7 +70,7 @@ class DashboardRepository @Inject constructor(
             cal.add(Calendar.DAY_OF_YEAR, -6)
             val weekStartMillis = cal.timeInMillis
 
-            val weeklySales = mutableSales.filter { s ->
+            val weeklySales = sales.filter { s ->
                 try {
                     val parsed = TimeFormatting.parseIsoTimestamp(s.soldAt)
                     if (parsed != null) {

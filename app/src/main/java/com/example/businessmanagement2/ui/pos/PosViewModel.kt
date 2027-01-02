@@ -172,7 +172,7 @@ class PosViewModel @Inject constructor(
         viewModelScope.launch {
             val saleId = UUID.randomUUID().toString()
             val receiptNum = "HOLD-${System.currentTimeMillis().toString().takeLast(6)}"
-            val nowStr = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
+            val nowStr = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
 
             var subtotal = BigDecimal.ZERO
             val itemEntities = items.map { cartItem ->

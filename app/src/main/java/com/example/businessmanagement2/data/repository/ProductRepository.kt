@@ -109,9 +109,13 @@ class ProductRepository @Inject constructor(
         initialStock: BigDecimal,
         minStockThreshold: BigDecimal
     ): Result<ProductEntity> {
-        val clientOperationId = UUID.randomUUID().toString()
+        val clientOperationId = UUID.randomUUID()
+        val productId = UUID.randomUUID()
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val nowStr = dateFormat.format(Date())
+
         return try {
-            val request = CreateProductRequest(name, category, barcode, baseUnit, sellingPrice, purchaseCost, initialStock, minStockThreshold)
+            val request = CreateProductRequest(id = productId, clientOperationId = clientOperationId, name = name, category = category, barcode = barcode, baseUnit = baseUnit, sellingPrice = sellingPrice, purchaseCost = purchaseCost, initialStock = initialStock, minStockThreshold = minStockThreshold)
             val response = productApiService.createProduct(businessId, request)
             if (response.isSuccessful && response.body()?.success == true) {
                 val dto = response.body()?.data ?: throw Exception("Invalid response")
@@ -137,10 +141,8 @@ class ProductRepository @Inject constructor(
             }
         } catch (e: IOException) {
             try {
-                val productId = UUID.randomUUID().toString()
-                val nowStr = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
                 val entity = ProductEntity(
-                    id = productId,
+                    id = productId.toString(),
                     businessId = businessId,
                     name = name,
                     category = category,
@@ -156,7 +158,7 @@ class ProductRepository @Inject constructor(
                 appDatabase.withTransaction {
                     productDao.insertProduct(entity)
                     val payload = mapOf(
-                        "id" to productId,
+                        "id" to productId.toString(),
                         "name" to name,
                         "category" to category,
                         "barcode" to barcode,
@@ -165,7 +167,7 @@ class ProductRepository @Inject constructor(
                         "purchaseCost" to purchaseCost?.toPlainString(),
                         "initialStock" to initialStock.toPlainString(),
                         "minStockThreshold" to minStockThreshold.toPlainString(),
-                        "clientOperationId" to clientOperationId
+                        "clientOperationId" to clientOperationId.toString()
                     )
                     syncManager.enqueueOperation(businessId, "CREATE_PRODUCT", payload)
                 }

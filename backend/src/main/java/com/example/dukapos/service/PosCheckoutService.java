@@ -146,8 +146,23 @@ public class PosCheckoutService {
         // Idempotency check
         if (request.getClientOperationId() != null) {
             Sale existing = saleRepository.findByClientOperationId(request.getClientOperationId()).orElse(null);
-            if (existing != null && existing.getBusinessId().equals(businessId)) {
-                return mapToResponse(existing, isOwner, List.of("Idempotent replay: Sale already processed"));
+            if (existing != null) {
+                if (existing.getBusinessId().equals(businessId)) {
+                    return mapToResponse(existing, isOwner, List.of("Idempotent replay: Sale already processed"));
+                } else {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Client operation ID belongs to another business");
+                }
+            }
+        }
+
+        if (request.getId() != null) {
+            Sale existing = saleRepository.findById(request.getId()).orElse(null);
+            if (existing != null) {
+                if (existing.getBusinessId().equals(businessId)) {
+                    return mapToResponse(existing, isOwner, List.of("Idempotent replay: Sale already processed"));
+                } else {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sale ID belongs to another business");
+                }
             }
         }
 
@@ -163,18 +178,22 @@ public class PosCheckoutService {
         List<String> warnings = new ArrayList<>();
 
         Sale sale = new Sale();
-        sale.setId(UUID.randomUUID());
+        sale.setId(request.getId() != null ? request.getId() : UUID.randomUUID());
         sale.setBusinessId(businessId);
         sale.setRecordedByUserId(userId);
         sale.setPaymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : "CASH");
         sale.setNotes(request.getNotes());
         sale.setClientOperationId(request.getClientOperationId());
-        sale.setSoldAt(Instant.now());
+        sale.setSoldAt(request.getSoldAt() != null ? request.getSoldAt() : Instant.now());
 
-        String dateStr = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.systemDefault()).format(Instant.now());
-        long count = saleRepository.countByBusinessId(businessId) + 1;
-        String receiptNumber = String.format("RCP-%s-%04d", dateStr, count);
-        sale.setReceiptNumber(receiptNumber);
+        if (request.getReceiptNumber() != null && !request.getReceiptNumber().isBlank()) {
+            sale.setReceiptNumber(request.getReceiptNumber());
+        } else {
+            String dateStr = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneId.of("Africa/Nairobi")).format(Instant.now());
+            long count = saleRepository.countByBusinessId(businessId) + 1;
+            String receiptNumber = String.format("RCP-%s-%04d-%s", dateStr, count, UUID.randomUUID().toString().substring(0, 4).toUpperCase());
+            sale.setReceiptNumber(receiptNumber);
+        }
 
         for (SaleItemRequest itemReq : request.getItems()) {
             Product product = productRepository.findByIdAndBusinessId(itemReq.getProductId(), businessId)
@@ -242,7 +261,7 @@ public class PosCheckoutService {
             movement.setUnitCost(unitCost);
             movement.setReferenceType("SALE");
             movement.setReferenceId(sale.getId());
-            movement.setReason("POS Sale receipt " + receiptNumber);
+            movement.setReason("POS Sale receipt " + sale.getReceiptNumber());
             movement.setActorUserId(userId);
             movement.setClientOperationId(request.getClientOperationId());
             stockMovements.add(movement);

@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,7 +37,7 @@ class SyncManager @Inject constructor(
     private val stockMovementDao: StockMovementDao,
     private val tokenStorage: TokenStorage
 ) {
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
     fun getQueueFlow(businessId: String): Flow<List<SyncQueueEntity>> = syncDao.getQueueFlow(businessId)
     fun getSyncStateFlow(businessId: String): Flow<SyncStateEntity?> = syncDao.getSyncStateFlow(businessId)
@@ -65,7 +66,17 @@ class SyncManager @Inject constructor(
             val unsynced = syncDao.getUnsyncedOperations(businessId)
             val nowStr = dateFormat.format(Date())
             if (unsynced.isEmpty()) {
-                performPull(businessId)
+                val pulled = performPull(businessId)
+                if (pulled) {
+                    syncDao.insertSyncState(
+                        SyncStateEntity(
+                            businessId = businessId,
+                            lastSyncedAt = nowStr,
+                            lastSyncAttemptAt = nowStr,
+                            lastSyncError = null
+                        )
+                    )
+                }
                 return@withContext true
             }
 
@@ -110,14 +121,24 @@ class SyncManager @Inject constructor(
                 )
                 true
             } else {
+                // Do not advance or clear lastSyncedAt on failure
+                syncDao.insertSyncState(
+                    SyncStateEntity(
+                        businessId = businessId,
+                        lastSyncedAt = syncDao.getSyncStateFlow(businessId).firstOrNull()?.lastSyncedAt,
+                        lastSyncAttemptAt = nowStr,
+                        lastSyncError = "Push sync failed with code ${response.code()}"
+                    )
+                )
                 false
             }
         } catch (e: Exception) {
             val nowStr = dateFormat.format(Date())
+            val existingState = syncDao.getSyncStateFlow(businessId).firstOrNull()
             syncDao.insertSyncState(
                 SyncStateEntity(
                     businessId = businessId,
-                    lastSyncedAt = null,
+                    lastSyncedAt = existingState?.lastSyncedAt,
                     lastSyncAttemptAt = nowStr,
                     lastSyncError = e.message
                 )
@@ -126,14 +147,46 @@ class SyncManager @Inject constructor(
         }
     }
 
-    private suspend fun performPull(businessId: String) {
-        try {
+    private suspend fun performPull(businessId: String): Boolean {
+        return try {
             val state = syncDao.getSyncStateFlow(businessId).firstOrNull()
             val since = state?.lastSyncedAt
             val response = syncApiService.pullSync(businessId, since, 100)
             if (response.isSuccessful && response.body()?.success == true) {
-                val data = response.body()?.data ?: return
+                val data = response.body()?.data ?: return false
+                val unsyncedOps = syncDao.getUnsyncedOperations(businessId)
+                val pendingProductIds = mutableSetOf<String>()
+                for (op in unsyncedOps) {
+                    if ("CREATE_SALE" == op.operationType) {
+                        try {
+                            val mapType = object : TypeToken<Map<String, Any?>?>() {}.type
+                            val payload: Map<String, Any?>? = Gson().fromJson(op.payloadJson, mapType)
+                            val itemsList = payload?.get("items") as? List<*>
+                            itemsList?.forEach { item ->
+                                if (item is Map<*, *>) {
+                                    val pId = item["productId"] as? String
+                                    if (pId != null) pendingProductIds.add(pId)
+                                }
+                            }
+                        } catch (_: Exception) {}
+                    } else if ("RECORD_STOCK_MOVEMENT" == op.operationType || "CREATE_PRODUCT" == op.operationType) {
+                        try {
+                            val mapType = object : TypeToken<Map<String, Any?>?>() {}.type
+                            val payload: Map<String, Any?>? = Gson().fromJson(op.payloadJson, mapType)
+                            val pId = payload?.get("productId") as? String ?: payload?.get("id") as? String
+                            if (pId != null) pendingProductIds.add(pId)
+                        } catch (_: Exception) {}
+                    }
+                }
+
                 val productEntities = data.products.map { dto ->
+                    val local = productDao.getProductById(dto.id)
+                    val stockToUse = if (pendingProductIds.contains(dto.id) && local != null) {
+                        local.currentStock
+                    } else {
+                        dto.currentStock
+                    }
+
                     ProductEntity(
                         id = dto.id,
                         businessId = dto.businessId,
@@ -143,7 +196,7 @@ class SyncManager @Inject constructor(
                         baseUnit = dto.baseUnit,
                         sellingPrice = dto.sellingPrice,
                         purchaseCost = dto.purchaseCost,
-                        currentStock = dto.currentStock,
+                        currentStock = stockToUse,
                         minStockThreshold = dto.minStockThreshold,
                         isArchived = dto.isArchived,
                         updatedAt = dto.updatedAt
@@ -208,9 +261,12 @@ class SyncManager @Inject constructor(
                         saleDao.insertReceiptTenders(tenderEntities)
                     }
                 }
+                true
+            } else {
+                false
             }
         } catch (e: Exception) {
-            // Pull sync failure silent ignore
+            false
         }
     }
 }

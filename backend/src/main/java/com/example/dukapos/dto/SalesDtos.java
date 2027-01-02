@@ -81,6 +81,9 @@ public class SalesDtos {
     }
 
     public static class CompleteSaleRequest {
+        private UUID id;
+        private String receiptNumber;
+        private Instant soldAt;
         @NotEmpty private List<SaleItemRequest> items;
         @PositiveOrZero private BigDecimal discountAmount = BigDecimal.ZERO;
         private String paymentMethod = "CASH";
@@ -91,6 +94,12 @@ public class SalesDtos {
         private String senderName;
         private Instant mpesaTimestamp;
 
+        public UUID getId() { return id; }
+        public void setId(UUID id) { this.id = id; }
+        public String getReceiptNumber() { return receiptNumber; }
+        public void setReceiptNumber(String receiptNumber) { this.receiptNumber = receiptNumber; }
+        public Instant getSoldAt() { return soldAt; }
+        public void setSoldAt(Instant soldAt) { this.soldAt = soldAt; }
         public List<SaleItemRequest> getItems() { return items; }
         public void setItems(List<SaleItemRequest> items) { this.items = items; }
         public BigDecimal getDiscountAmount() { return discountAmount; }

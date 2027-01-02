@@ -21,7 +21,7 @@ class AnalyticsRepository @Inject constructor(
     private val productDao: ProductDao,
     private val tokenStorage: TokenStorage
 ) {
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
 
     fun getTendersFlow(businessId: String): Flow<List<ReceiptTenderEntity>> = saleDao.getTendersFlow(businessId)
 

@@ -1,0 +1,7 @@
+- [x] 1. Update backend `SyncService.java` to handle `CREATE_PRODUCT` and allow reprocessing of failed logs
+- [x] 2. Update `SyncDao.kt` to process unsynced operations ordered by `createdAt ASC`
+- [x] 3. Update `PosCheckoutService.java` and `PosRepository.kt` for client-generated sale identifiers and idempotency
+- [x] 4. Enforce UTC timestamp generation and `Africa/Nairobi` formatting
+- [x] 5. Update `SyncManager.kt` pull sync handling with proper cursor management and state saving
+- [x] 6. Update `DashboardRepository.kt` to prevent duplicate counting of queued sales
+- [x] 7. Add automated test coverage and verification queries for identifying duplicate/wrongly timed records

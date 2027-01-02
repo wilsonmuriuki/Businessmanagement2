@@ -46,6 +46,9 @@ data class SaleItemRequest(
 )
 
 data class CompleteSaleRequest(
+    val id: String? = null,
+    val receiptNumber: String? = null,
+    val soldAt: String? = null,
     val items: List<SaleItemRequest>,
     val discountAmount: BigDecimal = BigDecimal.ZERO,
     val paymentMethod: String = "CASH",

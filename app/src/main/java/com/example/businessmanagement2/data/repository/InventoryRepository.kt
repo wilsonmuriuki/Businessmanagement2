@@ -134,7 +134,7 @@ class InventoryRepository @Inject constructor(
                 }
                 val prevStock = product.currentStock
                 val resultingStock = prevStock.add(signedDelta)
-                val nowStr = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
+                val nowStr = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
 
                 val entity = StockMovementEntity(
                     id = clientOperationId,

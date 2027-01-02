@@ -1,6 +1,7 @@
 package com.example.dukapos.service;
 
 import com.example.dukapos.dto.InventoryDtos.*;
+import com.example.dukapos.dto.ProductDtos;
 import com.example.dukapos.dto.SalesDtos.*;
 import com.example.dukapos.dto.SyncDtos.*;
 import com.example.dukapos.model.*;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -27,6 +29,7 @@ public class SyncServiceIsolationTest {
     @Autowired private SyncService syncService;
     @Autowired private InventoryLedgerService inventoryLedgerService;
     @Autowired private PosCheckoutService posCheckoutService;
+    @Autowired private ProductService productService;
     @Autowired private BusinessRepository businessRepository;
     @Autowired private BusinessSubscriptionRepository subscriptionRepository;
     @Autowired private BusinessMembershipRepository membershipRepository;
@@ -339,5 +342,226 @@ public class SyncServiceIsolationTest {
 
         assertEquals("RETRY_TEMPORARY_ERROR", res.get(0).getStatus(), "402 Payment Required must return RETRY_TEMPORARY_ERROR");
         assertTrue(syncLogRepository.findByClientOperationId(opId).isEmpty(), "No log must be saved for 402 paywall error");
+    }
+
+    @Test
+    void test7_SuppliedProductIdIsSavedUnchanged() {
+        UUID predefinedId = UUID.randomUUID();
+        UUID opId = UUID.randomUUID();
+
+        ProductDtos.CreateProductRequest req = new ProductDtos.CreateProductRequest();
+        req.setId(predefinedId);
+        req.setName("Predefined Product");
+        req.setCategory("General");
+        req.setSellingPrice(new BigDecimal("150.00"));
+        req.setInitialStock(new BigDecimal("20.00"));
+
+        SyncOperationItem op = new SyncOperationItem();
+        op.setOperationId(opId);
+        op.setOperationType("CREATE_PRODUCT");
+        op.setOccurredAt(Instant.now());
+        op.setPayload(objectMapper.convertValue(req, Map.class));
+
+        SyncPushRequest pushReq = new SyncPushRequest();
+        pushReq.setOperations(List.of(op));
+
+        List<SyncOperationResult> results = syncService.pushSync(businessId, ownerUserId, pushReq);
+        assertEquals("APPLIED", results.get(0).getStatus());
+
+        Product p = productRepository.findById(predefinedId).orElse(null);
+        assertNotNull(p, "Product must be saved with the pre-assigned client UUID");
+        assertEquals(predefinedId, p.getId());
+    }
+
+    @Test
+    void test8_ReprocessCreateProductUnknownOperationConflict() {
+        UUID opId = UUID.randomUUID();
+
+        SyncOperationLog oldLog = new SyncOperationLog();
+        oldLog.setBusinessId(businessId);
+        oldLog.setClientOperationId(opId);
+        oldLog.setOperationType("CREATE_PRODUCT");
+        oldLog.setActorUserId(ownerUserId);
+        oldLog.setStatus("CONFLICT");
+        oldLog.setDetailMessage("Unknown operation type: CREATE_PRODUCT");
+        syncLogRepository.save(oldLog);
+
+        ProductDtos.CreateProductRequest req = new ProductDtos.CreateProductRequest();
+        req.setName("Reprocessed Product");
+        req.setCategory("General");
+        req.setSellingPrice(new BigDecimal("200.00"));
+
+        SyncOperationItem op = new SyncOperationItem();
+        op.setOperationId(opId);
+        op.setOperationType("CREATE_PRODUCT");
+        op.setOccurredAt(Instant.now());
+        op.setPayload(objectMapper.convertValue(req, Map.class));
+
+        SyncPushRequest pushReq = new SyncPushRequest();
+        pushReq.setOperations(List.of(op));
+
+        List<SyncOperationResult> results = syncService.pushSync(businessId, ownerUserId, pushReq);
+        assertEquals("APPLIED", results.get(0).getStatus(), "Previous Unknown operation type CONFLICT must be reprocessed successfully");
+
+        SyncOperationLog updatedLog = syncLogRepository.findByClientOperationId(opId).orElseThrow();
+        assertEquals("APPLIED", updatedLog.getStatus());
+    }
+
+    @Test
+    void test9_OtherOldConflictIsNotReprocessed() {
+        UUID opId = UUID.randomUUID();
+
+        SyncOperationLog oldLog = new SyncOperationLog();
+        oldLog.setBusinessId(businessId);
+        oldLog.setClientOperationId(opId);
+        oldLog.setOperationType("CREATE_SALE");
+        oldLog.setActorUserId(ownerUserId);
+        oldLog.setStatus("CONFLICT");
+        oldLog.setDetailMessage("Cart discount cannot exceed subtotal");
+        syncLogRepository.save(oldLog);
+
+        CompleteSaleRequest req = new CompleteSaleRequest();
+        req.setPaymentMethod("CASH");
+        SaleItemRequest itemReq = new SaleItemRequest();
+        itemReq.setProductId(validProduct.getId());
+        itemReq.setQuantity(new BigDecimal("1.00"));
+        itemReq.setUnit("UNIT");
+        req.setItems(List.of(itemReq));
+
+        SyncOperationItem op = createSaleOp(opId, req);
+
+        List<SyncOperationResult> results = syncService.pushSync(businessId, ownerUserId, new SyncPushRequest() {{ setOperations(List.of(op)); }});
+        assertEquals("CONFLICT", results.get(0).getStatus(), "Other old conflicts must NOT be reprocessed");
+        assertEquals("Cart discount cannot exceed subtotal", results.get(0).getMessage());
+    }
+
+    @Test
+    void test10_CreateProductDuplicateIdSameBusinessReturnsExisting() {
+        UUID predefinedId = UUID.randomUUID();
+
+        ProductDtos.CreateProductRequest req1 = new ProductDtos.CreateProductRequest();
+        req1.setId(predefinedId);
+        req1.setName("Product One");
+        req1.setCategory("General");
+        req1.setSellingPrice(new BigDecimal("100.00"));
+        req1.setInitialStock(new BigDecimal("10.00"));
+
+        ProductDtos.ProductResponse res1 = productService.createProduct(businessId, ownerUserId, req1);
+        assertEquals(predefinedId, res1.getId());
+        assertEquals("Product One", res1.getName());
+
+        // Call again with same ID
+        ProductDtos.CreateProductRequest req2 = new ProductDtos.CreateProductRequest();
+        req2.setId(predefinedId);
+        req2.setName("Product One Modified");
+        req2.setCategory("General");
+        req2.setSellingPrice(new BigDecimal("200.00"));
+        req2.setInitialStock(new BigDecimal("50.00"));
+
+        ProductDtos.ProductResponse res2 = productService.createProduct(businessId, ownerUserId, req2);
+        assertEquals(predefinedId, res2.getId());
+        assertEquals("Product One", res2.getName(), "Existing product must be returned unchanged");
+    }
+
+    @Test
+    void test11_CreateProductDuplicateIdDifferentBusinessThrowsForbidden() {
+        Business business2 = new Business();
+        business2.setName("Second Shop");
+        business2.setBusinessType("Duka");
+        business2.setLocation("Nairobi");
+        business2.setContactPhone("254700000001");
+        business2.setCreatedByUserId(ownerUserId);
+        business2.setBillingExempt(true);
+        business2 = businessRepository.save(business2);
+
+        BusinessMembership mem2 = new BusinessMembership();
+        mem2.setBusinessId(business2.getId());
+        mem2.setUserId(ownerUserId);
+        mem2.setRole("OWNER");
+        mem2.setStatus("ACTIVE");
+        membershipRepository.save(mem2);
+
+        UUID predefinedId = UUID.randomUUID();
+
+        ProductDtos.CreateProductRequest req1 = new ProductDtos.CreateProductRequest();
+        req1.setId(predefinedId);
+        req1.setName("Shop 1 Product");
+        req1.setCategory("General");
+        req1.setSellingPrice(new BigDecimal("100.00"));
+
+        productService.createProduct(businessId, ownerUserId, req1);
+
+        // Attempt to create in shop 2 using shop 1's product ID
+        ProductDtos.CreateProductRequest req2 = new ProductDtos.CreateProductRequest();
+        req2.setId(predefinedId);
+        req2.setName("Shop 2 Product");
+        req2.setCategory("General");
+        req2.setSellingPrice(new BigDecimal("100.00"));
+
+        final UUID shop2Id = business2.getId();
+        assertThrows(ResponseStatusException.class, () -> {
+            productService.createProduct(shop2Id, ownerUserId, req2);
+        });
+    }
+
+    @Test
+    void test12_OnlineSaleRetriedViaQueueCreatesOneRecordAndChangesStockOnce() {
+        UUID opId = UUID.randomUUID();
+        UUID saleId = UUID.randomUUID();
+
+        CompleteSaleRequest saleReq = new CompleteSaleRequest();
+        saleReq.setId(saleId);
+        saleReq.setClientOperationId(opId);
+        saleReq.setPaymentMethod("CASH");
+        SaleItemRequest itemReq = new SaleItemRequest();
+        itemReq.setProductId(validProduct.getId());
+        itemReq.setQuantity(new BigDecimal("2.00"));
+        itemReq.setUnit("UNIT");
+        saleReq.setItems(List.of(itemReq));
+
+        // Online sale completed
+        SaleResponse res1 = posCheckoutService.completeSale(businessId, ownerUserId, saleReq);
+        assertEquals(saleId, res1.getId());
+
+        BigDecimal stockAfterOnline = productRepository.findById(validProduct.getId()).orElseThrow().getCurrentStock();
+        assertEquals(0, new BigDecimal("8.00").compareTo(stockAfterOnline), "Stock should be 10 - 2 = 8");
+
+        // Retried online request through sync queue using same opId & saleId
+        SyncOperationItem saleOp = createSaleOp(opId, saleReq);
+        List<SyncOperationResult> syncResults = syncService.pushSync(businessId, ownerUserId, new SyncPushRequest() {{ setOperations(List.of(saleOp)); }});
+
+        assertTrue("APPLIED".equals(syncResults.get(0).getStatus()) || "DUPLICATE_REPLAY".equals(syncResults.get(0).getStatus()));
+
+        BigDecimal stockAfterRetry = productRepository.findById(validProduct.getId()).orElseThrow().getCurrentStock();
+        assertEquals(0, new BigDecimal("8.00").compareTo(stockAfterRetry), "Stock must NOT change on retry");
+        assertEquals(1, saleRepository.findAll().size(), "Only one sale record must exist in DB");
+    }
+
+    @Test
+    void test13_SuppliedSaleIdIsSavedUnchangedAndRetryDoesNotDuplicate() {
+        UUID predefinedSaleId = UUID.randomUUID();
+        UUID clientOpId = UUID.randomUUID();
+
+        CompleteSaleRequest saleReq = new CompleteSaleRequest();
+        saleReq.setId(predefinedSaleId);
+        saleReq.setClientOperationId(clientOpId);
+        saleReq.setPaymentMethod("CASH");
+        SaleItemRequest itemReq = new SaleItemRequest();
+        itemReq.setProductId(validProduct.getId());
+        itemReq.setQuantity(new BigDecimal("1.00"));
+        itemReq.setUnit("UNIT");
+        saleReq.setItems(List.of(itemReq));
+
+        SaleResponse response = posCheckoutService.completeSale(businessId, ownerUserId, saleReq);
+        assertEquals(predefinedSaleId, response.getId());
+
+        Sale savedSale = saleRepository.findById(predefinedSaleId).orElse(null);
+        assertNotNull(savedSale, "Sale must be saved with the pre-assigned client UUID");
+        assertEquals(predefinedSaleId, savedSale.getId());
+
+        // Retry same sale request
+        SaleResponse retryResponse = posCheckoutService.completeSale(businessId, ownerUserId, saleReq);
+        assertEquals(predefinedSaleId, retryResponse.getId());
+        assertEquals(1, saleRepository.findAll().size(), "Retry must not duplicate sale record");
     }
 }

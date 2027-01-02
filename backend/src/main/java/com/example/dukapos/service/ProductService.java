@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -66,6 +67,18 @@ public class ProductService {
         BusinessMembership membership = membershipGuard.verifyMembership(businessId, userId, "OWNER");
         subscriptionAccessGuard.verifyWriteAccess(businessId);
 
+        if (request.getId() != null) {
+            Optional<Product> existingOpt = productRepository.findById(request.getId());
+            if (existingOpt.isPresent()) {
+                Product existing = existingOpt.get();
+                if (existing.getBusinessId().equals(businessId)) {
+                    return mapToResponse(existing, true);
+                } else {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Product ID belongs to another business");
+                }
+            }
+        }
+
         if (request.getBarcode() != null && !request.getBarcode().isBlank()) {
             if (productRepository.existsByBarcodeAndBusinessIdAndIsArchivedFalse(request.getBarcode().trim(), businessId)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Barcode already exists for an active product in this business");
@@ -75,6 +88,9 @@ public class ProductService {
         BigDecimal stockDelta = request.getInitialStock() != null ? request.getInitialStock() : BigDecimal.ZERO;
 
         Product product = new Product();
+        if (request.getId() != null) {
+            product.setId(request.getId());
+        }
         product.setBusinessId(businessId);
         product.setName(request.getName());
         product.setCategory(request.getCategory());
@@ -84,25 +100,25 @@ public class ProductService {
         product.setPurchaseCost(request.getPurchaseCost());
         product.setCurrentStock(stockDelta);
         product.setMinStockThreshold(request.getMinStockThreshold() != null ? request.getMinStockThreshold() : BigDecimal.ZERO);
-        productRepository.save(product);
+        Product savedProduct = productRepository.save(product);
 
         if (stockDelta.compareTo(BigDecimal.ZERO) > 0) {
             StockMovement movement = new StockMovement();
             movement.setBusinessId(businessId);
-            movement.setProductId(product.getId());
+            movement.setProductId(savedProduct.getId());
             movement.setMovementType("INITIAL_STOCK");
             movement.setInputQuantity(stockDelta);
-            movement.setInputUnit(product.getBaseUnit());
+            movement.setInputUnit(savedProduct.getBaseUnit());
             movement.setBaseQuantityDelta(stockDelta);
             movement.setPreviousStock(BigDecimal.ZERO);
             movement.setResultingStock(stockDelta);
-            movement.setUnitCost(product.getPurchaseCost());
+            movement.setUnitCost(savedProduct.getPurchaseCost());
             movement.setReason("Initial stock upon product creation");
             movement.setActorUserId(userId);
             stockMovementRepository.save(movement);
         }
 
-        return mapToResponse(product, true);
+        return mapToResponse(savedProduct, true);
     }
 
     public List<ProductResponse> getProducts(UUID businessId, UUID userId, String search, String category, Boolean lowStockOnly, Boolean includeArchived) {

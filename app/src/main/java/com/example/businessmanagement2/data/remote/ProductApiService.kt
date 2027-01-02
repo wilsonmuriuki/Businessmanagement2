@@ -3,8 +3,11 @@ package com.example.businessmanagement2.data.remote
 import retrofit2.Response
 import retrofit2.http.*
 import java.math.BigDecimal
+import java.util.UUID
 
 data class CreateProductRequest(
+    val id: UUID? = null,
+    val clientOperationId: UUID? = null,
     val name: String,
     val category: String,
     val barcode: String? = null,

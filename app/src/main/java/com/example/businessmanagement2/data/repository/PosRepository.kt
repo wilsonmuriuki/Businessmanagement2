@@ -22,6 +22,7 @@ import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -67,8 +68,16 @@ class PosRepository @Inject constructor(
         mpesaTimestamp: String? = null
     ): Result<SaleDto> {
         val clientOpId = UUID.randomUUID()
+        val saleId = UUID.randomUUID().toString()
+        val receiptNum = "RCP-" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) + "-" + UUID.randomUUID().toString().take(6).uppercase()
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val nowStr = dateFormat.format(Date())
+
         return try {
             val request = CompleteSaleRequest(
+                id = saleId,
+                receiptNumber = receiptNum,
+                soldAt = nowStr,
                 items = items,
                 discountAmount = discountAmount,
                 paymentMethod = paymentMethod,
@@ -90,7 +99,7 @@ class PosRepository @Inject constructor(
             }
         } catch (e: IOException) {
             try {
-                val localDto = processOfflineSaleLocally(businessId, items, discountAmount, paymentMethod, notes, clientOpId, tenders, mpesaReceiptCode, senderName, mpesaTimestamp)
+                val localDto = processOfflineSaleLocally(businessId, items, discountAmount, paymentMethod, notes, clientOpId, saleId, receiptNum, nowStr, tenders, mpesaReceiptCode, senderName, mpesaTimestamp)
                 val constraints = Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
@@ -188,15 +197,17 @@ class PosRepository @Inject constructor(
         paymentMethod: String,
         notes: String?,
         clientOpId: UUID,
+        preassignedId: String,
+        preassignedReceipt: String,
+        preassignedSoldAt: String,
         tenders: List<TenderRequest>?,
         mpesaReceiptCode: String?,
         senderName: String?,
         mpesaTimestamp: String?
     ): SaleDto {
-        val saleId = UUID.randomUUID().toString()
-        val receiptNum = "REC-" + System.currentTimeMillis().toString().takeLast(6)
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-        val nowStr = dateFormat.format(Date())
+        val saleId = preassignedId
+        val receiptNum = preassignedReceipt
+        val nowStr = preassignedSoldAt
 
         var subtotal = BigDecimal.ZERO
         var totalCost = BigDecimal.ZERO

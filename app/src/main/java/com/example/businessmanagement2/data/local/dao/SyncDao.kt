@@ -13,7 +13,7 @@ interface SyncDao {
     @Query("SELECT * FROM sync_queue WHERE businessId = :businessId ORDER BY createdAt ASC")
     fun getQueueFlow(businessId: String): Flow<List<SyncQueueEntity>>
 
-    @Query("SELECT * FROM sync_queue WHERE businessId = :businessId AND status IN ('PENDING', 'FAILED', 'CONFLICT')")
+    @Query("SELECT * FROM sync_queue WHERE businessId = :businessId AND status IN ('PENDING', 'FAILED', 'CONFLICT') ORDER BY CASE WHEN operationType = 'CREATE_PRODUCT' THEN 0 ELSE 1 END ASC, createdAt ASC")
     suspend fun getUnsyncedOperations(businessId: String): List<SyncQueueEntity>
 
     @Query("SELECT COUNT(*) FROM sync_queue WHERE status IN ('PENDING','SYNCING','FAILED','CONFLICT')")

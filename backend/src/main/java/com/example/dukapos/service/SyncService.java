@@ -2,6 +2,7 @@ package com.example.dukapos.service;
 
 import com.example.dukapos.dto.InventoryDtos.CreateMovementRequest;
 import com.example.dukapos.dto.InventoryDtos.StockMovementResponse;
+import com.example.dukapos.dto.ProductDtos.CreateProductRequest;
 import com.example.dukapos.dto.ProductDtos.ProductResponse;
 import com.example.dukapos.dto.SalesDtos;
 import com.example.dukapos.dto.SalesDtos.CompleteSaleRequest;
@@ -14,7 +15,10 @@ import com.example.dukapos.model.StockMovement;
 import com.example.dukapos.model.SyncOperationLog;
 import com.example.dukapos.repository.*;
 import com.example.dukapos.security.MembershipGuard;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,8 +38,11 @@ public class SyncService {
     private final MembershipGuard membershipGuard;
     private final PosCheckoutService posCheckoutService;
     private final InventoryLedgerService inventoryLedgerService;
+    private final ProductService productService;
     private final TransactionTemplate transactionTemplate;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper()
+            .registerModule(new JavaTimeModule())
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     public SyncService(SyncOperationLogRepository syncLogRepository,
                        ProductRepository productRepository,
@@ -44,6 +51,7 @@ public class SyncService {
                        MembershipGuard membershipGuard,
                        PosCheckoutService posCheckoutService,
                        InventoryLedgerService inventoryLedgerService,
+                       ProductService productService,
                        TransactionTemplate transactionTemplate) {
         this.syncLogRepository = syncLogRepository;
         this.productRepository = productRepository;
@@ -52,6 +60,7 @@ public class SyncService {
         this.membershipGuard = membershipGuard;
         this.posCheckoutService = posCheckoutService;
         this.inventoryLedgerService = inventoryLedgerService;
+        this.productService = productService;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -83,8 +92,12 @@ public class SyncService {
             SyncOperationLog log = existingLog.get();
             if ("APPLIED".equalsIgnoreCase(log.getStatus())) {
                 return new SyncOperationResult(opId, "DUPLICATE_REPLAY", "Operation already processed idempotently", log.getResultRefId(), Collections.emptyList());
-            } else {
-                return new SyncOperationResult(opId, log.getStatus() != null ? log.getStatus() : "CONFLICT", log.getDetailMessage() != null ? log.getDetailMessage() : "Operation previously failed or rejected", log.getResultRefId(), Collections.emptyList());
+            } else if ("CONFLICT".equalsIgnoreCase(log.getStatus())) {
+                if (log.getDetailMessage() != null && log.getDetailMessage().contains("Unknown operation type: CREATE_PRODUCT")) {
+                    // Allow reprocessing for CREATE_PRODUCT conflict caused by unknown operation type
+                } else {
+                    return new SyncOperationResult(opId, "CONFLICT", log.getDetailMessage() != null ? log.getDetailMessage() : "Operation previously conflicted", log.getResultRefId(), Collections.emptyList());
+                }
             }
         }
 
@@ -104,17 +117,26 @@ public class SyncService {
                     movReq.setClientOperationId(opId);
                     StockMovementResponse movRes = inventoryLedgerService.recordMovement(businessId, userId, movReq);
                     resultRefId = movRes.getId();
+                } else if ("CREATE_PRODUCT".equalsIgnoreCase(op.getOperationType())) {
+                    CreateProductRequest prodReq = objectMapper.convertValue(op.getPayload(), CreateProductRequest.class);
+                    prodReq.setClientOperationId(opId);
+                    ProductResponse prodRes = productService.createProduct(businessId, userId, prodReq);
+                    resultRefId = prodRes.getId();
                 } else {
                     throw new IllegalArgumentException("Unknown operation type: " + op.getOperationType());
                 }
 
-                SyncOperationLog log = new SyncOperationLog();
-                log.setBusinessId(businessId);
-                log.setClientOperationId(opId);
-                log.setOperationType(op.getOperationType());
-                log.setActorUserId(userId);
+                SyncOperationLog log = syncLogRepository.findByClientOperationId(opId).orElseGet(() -> {
+                    SyncOperationLog newLog = new SyncOperationLog();
+                    newLog.setBusinessId(businessId);
+                    newLog.setClientOperationId(opId);
+                    newLog.setOperationType(op.getOperationType());
+                    newLog.setActorUserId(userId);
+                    return newLog;
+                });
                 log.setStatus("APPLIED");
                 log.setResultRefId(resultRefId);
+                log.setDetailMessage(null);
                 syncLogRepository.save(log);
 
                 return new SyncOperationResult(opId, "APPLIED", "Successfully applied", resultRefId, warnings);
@@ -124,11 +146,14 @@ public class SyncService {
 
             if (isPermanentConflict(cause)) {
                 transactionTemplate.execute(status -> {
-                    SyncOperationLog log = new SyncOperationLog();
-                    log.setBusinessId(businessId);
-                    log.setClientOperationId(opId);
-                    log.setOperationType(op.getOperationType());
-                    log.setActorUserId(userId);
+                    SyncOperationLog log = syncLogRepository.findByClientOperationId(opId).orElseGet(() -> {
+                        SyncOperationLog newLog = new SyncOperationLog();
+                        newLog.setBusinessId(businessId);
+                        newLog.setClientOperationId(opId);
+                        newLog.setOperationType(op.getOperationType());
+                        newLog.setActorUserId(userId);
+                        return newLog;
+                    });
                     log.setStatus("CONFLICT");
                     log.setDetailMessage(cause.getMessage());
                     syncLogRepository.save(log);

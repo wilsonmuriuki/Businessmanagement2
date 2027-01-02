@@ -564,4 +564,43 @@ public class SyncServiceIsolationTest {
         assertEquals(predefinedSaleId, retryResponse.getId());
         assertEquals(1, saleRepository.findAll().size(), "Retry must not duplicate sale record");
     }
+
+    @Test
+    void test14_ConflictLogPlusExistingSaleReturnsDuplicateReplayAndRepairsLogToApplied() {
+        UUID opId = UUID.randomUUID();
+        UUID saleId = UUID.randomUUID();
+
+        CompleteSaleRequest saleReq = new CompleteSaleRequest();
+        saleReq.setId(saleId);
+        saleReq.setClientOperationId(opId);
+        saleReq.setPaymentMethod("CASH");
+        SaleItemRequest itemReq = new SaleItemRequest();
+        itemReq.setProductId(validProduct.getId());
+        itemReq.setQuantity(new BigDecimal("1.00"));
+        itemReq.setUnit("UNIT");
+        saleReq.setItems(List.of(itemReq));
+
+        posCheckoutService.completeSale(businessId, ownerUserId, saleReq);
+
+        SyncOperationLog conflictLog = new SyncOperationLog();
+        conflictLog.setBusinessId(businessId);
+        conflictLog.setClientOperationId(opId);
+        conflictLog.setOperationType("CREATE_SALE");
+        conflictLog.setActorUserId(ownerUserId);
+        conflictLog.setStatus("CONFLICT");
+        conflictLog.setDetailMessage("This M-Pesa code is already on a receipt.");
+        syncLogRepository.save(conflictLog);
+
+        SyncOperationItem saleOp = createSaleOp(opId, saleReq);
+        List<SyncOperationResult> results = syncService.pushSync(businessId, ownerUserId, new SyncPushRequest() {{ setOperations(List.of(saleOp)); }});
+
+        assertEquals("DUPLICATE_REPLAY", results.get(0).getStatus(), "Existing sale must return DUPLICATE_REPLAY");
+
+        SyncOperationLog repairedLog = syncLogRepository.findByClientOperationId(opId).orElseThrow();
+        assertEquals("APPLIED", repairedLog.getStatus(), "Log status must be repaired to APPLIED");
+        assertEquals(1, saleRepository.findAll().size(), "No second sale must be created");
+
+        BigDecimal currentStock = productRepository.findById(validProduct.getId()).orElseThrow().getCurrentStock();
+        assertEquals(0, new BigDecimal("9.00").compareTo(currentStock), "Stock must NOT change a second time");
+    }
 }

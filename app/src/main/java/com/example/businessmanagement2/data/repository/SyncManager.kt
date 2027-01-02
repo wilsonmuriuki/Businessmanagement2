@@ -19,6 +19,8 @@ import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -38,12 +40,13 @@ class SyncManager @Inject constructor(
     private val tokenStorage: TokenStorage
 ) {
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    private val syncMutex = Mutex()
 
     fun getQueueFlow(businessId: String): Flow<List<SyncQueueEntity>> = syncDao.getQueueFlow(businessId)
     fun getSyncStateFlow(businessId: String): Flow<SyncStateEntity?> = syncDao.getSyncStateFlow(businessId)
 
     suspend fun enqueueOperation(businessId: String, operationType: String, payload: Map<String, Any?>): String {
-        val operationId = UUID.randomUUID().toString()
+        val operationId = payload["clientOperationId"] as? String ?: UUID.randomUUID().toString()
         val payloadJson = Gson().toJson(payload)
         val nowStr = dateFormat.format(Date())
         val entity = SyncQueueEntity(
@@ -62,12 +65,56 @@ class SyncManager @Inject constructor(
     }
 
     suspend fun syncNow(businessId: String): Boolean = withContext(Dispatchers.IO) {
-        try {
-            val unsynced = syncDao.getUnsyncedOperations(businessId)
-            val nowStr = dateFormat.format(Date())
-            if (unsynced.isEmpty()) {
-                val pulled = performPull(businessId)
-                if (pulled) {
+        syncMutex.withLock {
+            try {
+                val unsynced = syncDao.getUnsyncedOperations(businessId)
+                val nowStr = dateFormat.format(Date())
+                if (unsynced.isEmpty()) {
+                    val pulled = performPull(businessId)
+                    if (pulled) {
+                        syncDao.insertSyncState(
+                            SyncStateEntity(
+                                businessId = businessId,
+                                lastSyncedAt = nowStr,
+                                lastSyncAttemptAt = nowStr,
+                                lastSyncError = null
+                            )
+                        )
+                    }
+                    return@withLock true
+                }
+
+                val items = unsynced.map { q ->
+                    val typeToken = object : TypeToken<Map<String, Any?>?>() {}.type
+                    val payloadMap: Map<String, Any?>? = Gson().fromJson(q.payloadJson, typeToken)
+                    SyncOperationItem(
+                        operationId = q.operationId,
+                        operationType = q.operationType,
+                        occurredAt = q.occurredAt,
+                        payload = payloadMap
+                    )
+                }
+
+                val response = syncApiService.pushSync(businessId, SyncPushRequest(items))
+                if (response.isSuccessful && response.body()?.success == true) {
+                    val results = response.body()?.data ?: emptyList()
+                    for (res in results) {
+                        if (res.status == "APPLIED" || res.status == "DUPLICATE_REPLAY") {
+                            syncDao.deleteQueueItem(res.operationId)
+                        } else if (res.status == "CONFLICT" || res.status == "REJECTED") {
+                            val existing = unsynced.find { it.operationId == res.operationId }
+                            if (existing != null) {
+                                syncDao.insertQueueItem(
+                                    existing.copy(
+                                        status = "CONFLICT",
+                                        retryCount = existing.retryCount + 1,
+                                        lastError = res.message
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    performPull(businessId)
                     syncDao.insertSyncState(
                         SyncStateEntity(
                             businessId = businessId,
@@ -76,74 +123,32 @@ class SyncManager @Inject constructor(
                             lastSyncError = null
                         )
                     )
-                }
-                return@withContext true
-            }
-
-            val items = unsynced.map { q ->
-                val typeToken = object : TypeToken<Map<String, Any?>?>() {}.type
-                val payloadMap: Map<String, Any?>? = Gson().fromJson(q.payloadJson, typeToken)
-                SyncOperationItem(
-                    operationId = q.operationId,
-                    operationType = q.operationType,
-                    occurredAt = q.occurredAt,
-                    payload = payloadMap
-                )
-            }
-
-            val response = syncApiService.pushSync(businessId, SyncPushRequest(items))
-            if (response.isSuccessful && response.body()?.success == true) {
-                val results = response.body()?.data ?: emptyList()
-                for (res in results) {
-                    if (res.status == "APPLIED" || res.status == "DUPLICATE_REPLAY") {
-                        syncDao.deleteQueueItem(res.operationId)
-                    } else if (res.status == "CONFLICT" || res.status == "REJECTED") {
-                        val existing = unsynced.find { it.operationId == res.operationId }
-                        if (existing != null) {
-                            syncDao.insertQueueItem(
-                                existing.copy(
-                                    status = "CONFLICT",
-                                    retryCount = existing.retryCount + 1,
-                                    lastError = res.message
-                                )
-                            )
-                        }
-                    }
-                }
-                performPull(businessId)
-                syncDao.insertSyncState(
-                    SyncStateEntity(
-                        businessId = businessId,
-                        lastSyncedAt = nowStr,
-                        lastSyncAttemptAt = nowStr,
-                        lastSyncError = null
+                    true
+                } else {
+                    // Do not advance or clear lastSyncedAt on failure
+                    syncDao.insertSyncState(
+                        SyncStateEntity(
+                            businessId = businessId,
+                            lastSyncedAt = syncDao.getSyncStateFlow(businessId).firstOrNull()?.lastSyncedAt,
+                            lastSyncAttemptAt = nowStr,
+                            lastSyncError = "Push sync failed with code ${response.code()}"
+                        )
                     )
-                )
-                true
-            } else {
-                // Do not advance or clear lastSyncedAt on failure
+                    false
+                }
+            } catch (e: Exception) {
+                val nowStr = dateFormat.format(Date())
+                val existingState = syncDao.getSyncStateFlow(businessId).firstOrNull()
                 syncDao.insertSyncState(
                     SyncStateEntity(
                         businessId = businessId,
-                        lastSyncedAt = syncDao.getSyncStateFlow(businessId).firstOrNull()?.lastSyncedAt,
+                        lastSyncedAt = existingState?.lastSyncedAt,
                         lastSyncAttemptAt = nowStr,
-                        lastSyncError = "Push sync failed with code ${response.code()}"
+                        lastSyncError = e.message
                     )
                 )
                 false
             }
-        } catch (e: Exception) {
-            val nowStr = dateFormat.format(Date())
-            val existingState = syncDao.getSyncStateFlow(businessId).firstOrNull()
-            syncDao.insertSyncState(
-                SyncStateEntity(
-                    businessId = businessId,
-                    lastSyncedAt = existingState?.lastSyncedAt,
-                    lastSyncAttemptAt = nowStr,
-                    lastSyncError = e.message
-                )
-            )
-            false
         }
     }
 

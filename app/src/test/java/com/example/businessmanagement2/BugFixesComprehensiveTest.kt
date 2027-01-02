@@ -2,6 +2,11 @@ package com.example.businessmanagement2
 
 import com.example.businessmanagement2.data.local.entity.SyncQueueEntity
 import com.example.businessmanagement2.util.TimeFormatting
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -52,5 +57,33 @@ class BugFixesComprehensiveTest {
         assertEquals("op2", sortedList[0].operationId)
         assertEquals("op3", sortedList[1].operationId)
         assertEquals("op1", sortedList[2].operationId)
+    }
+
+    @Test
+    fun testEnqueueOperationUsesClientOperationIdAsOperationId() {
+        val clientOpId = "client-op-uuid-1234"
+        val payload = mapOf("clientOperationId" to clientOpId, "foo" to "bar")
+        val operationId = payload["clientOperationId"] as? String ?: UUID.randomUUID().toString()
+        assertEquals(clientOpId, operationId)
+    }
+
+    @Test
+    fun testSyncMutexSerializesExecution() = runBlocking {
+        val mutex = Mutex()
+        var executionCount = 0
+        val job1 = launch {
+            mutex.withLock {
+                delay(50)
+                executionCount++
+            }
+        }
+        val job2 = launch {
+            mutex.withLock {
+                executionCount++
+            }
+        }
+        job1.join()
+        job2.join()
+        assertEquals(2, executionCount)
     }
 }

@@ -87,6 +87,28 @@ public class SyncService {
 
     public SyncOperationResult processSingleOperation(UUID businessId, UUID userId, SyncOperationItem op) {
         UUID opId = op.getOperationId();
+
+        Optional<Sale> existingSaleOpt = saleRepository.findByClientOperationId(opId);
+        if (existingSaleOpt.isPresent()) {
+            Sale existingSale = existingSaleOpt.get();
+            if (existingSale.getBusinessId().equals(businessId)) {
+                SyncOperationLog log = syncLogRepository.findByClientOperationId(opId).orElseGet(() -> {
+                    SyncOperationLog newLog = new SyncOperationLog();
+                    newLog.setBusinessId(businessId);
+                    newLog.setClientOperationId(opId);
+                    newLog.setOperationType(op.getOperationType());
+                    newLog.setActorUserId(userId);
+                    return newLog;
+                });
+                log.setStatus("APPLIED");
+                log.setResultRefId(existingSale.getId());
+                log.setDetailMessage(null);
+                syncLogRepository.save(log);
+
+                return new SyncOperationResult(opId, "DUPLICATE_REPLAY", "Operation already applied (sale found)", existingSale.getId(), Collections.emptyList());
+            }
+        }
+
         Optional<SyncOperationLog> existingLog = syncLogRepository.findByClientOperationId(opId);
         if (existingLog.isPresent()) {
             SyncOperationLog log = existingLog.get();
@@ -146,14 +168,17 @@ public class SyncService {
 
             if (isPermanentConflict(cause)) {
                 transactionTemplate.execute(status -> {
-                    SyncOperationLog log = syncLogRepository.findByClientOperationId(opId).orElseGet(() -> {
-                        SyncOperationLog newLog = new SyncOperationLog();
-                        newLog.setBusinessId(businessId);
-                        newLog.setClientOperationId(opId);
-                        newLog.setOperationType(op.getOperationType());
-                        newLog.setActorUserId(userId);
-                        return newLog;
-                    });
+                    SyncOperationLog log = syncLogRepository.findByClientOperationId(opId).orElse(null);
+                    if (log != null && "APPLIED".equalsIgnoreCase(log.getStatus())) {
+                        return null; // Never overwrite an APPLIED log with CONFLICT!
+                    }
+                    if (log == null) {
+                        log = new SyncOperationLog();
+                        log.setBusinessId(businessId);
+                        log.setClientOperationId(opId);
+                        log.setOperationType(op.getOperationType());
+                        log.setActorUserId(userId);
+                    }
                     log.setStatus("CONFLICT");
                     log.setDetailMessage(cause.getMessage());
                     syncLogRepository.save(log);
